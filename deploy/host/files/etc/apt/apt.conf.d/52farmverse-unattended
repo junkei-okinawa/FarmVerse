@@ -1,0 +1,4 @@
+// カーネル更新を反映するため、必要時は早朝に自動再起動する (欠測 2〜3 分)
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";

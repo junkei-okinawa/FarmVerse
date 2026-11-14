@@ -1,0 +1,7 @@
+# FarmVerse ESP-NOW 受信ドングル (server/usb_cdc_receiver) の固定名
+# 挿すポートや順番が変わっても prod/stg を取り違えないよう、USB シリアル番号 (= MAC) で識別する。
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", ATTRS{serial}=="24:EC:4A:CA:91:44", SYMLINK+="farmverse-dongle-prod", GROUP="dialout", MODE="0660"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", ATTRS{serial}=="24:EC:4A:CA:5E:BC", SYMLINK+="farmverse-dongle-stg", GROUP="dialout", MODE="0660"
+
+# TLP 以外 (powertop --auto-tune 等) が自動サスペンドを有効にしても、ドングルは常に給電状態を保つ
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="303a", ATTR{idProduct}=="1001", TEST=="power/control", ATTR{power/control}="on"
