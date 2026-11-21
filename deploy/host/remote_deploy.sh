@@ -19,6 +19,16 @@ for f in "$ENV_FILE" "$SECRETS_FILE" /usr/local/sbin/farmverse-ctl; do
   [[ -e "$f" ]] || { echo "${f} がありません。先に sudo bash deploy/host/bootstrap_env.sh ${ENV_NAME} を実行してください" >&2; exit 1; }
 done
 
+# 雛形に増えた項目を env ファイルに追記する (既存の値は変更しない)
+example="${RELEASE_DIR}/deploy/env/${ENV_NAME}.env.example"
+while IFS= read -r line; do
+  key="${line%%=*}"
+  if ! grep -q "^${key}=" "$ENV_FILE"; then
+    printf '%s\n' "$line" >> "$ENV_FILE"
+    echo "${ENV_FILE} に ${key} を追加しました"
+  fi
+done < <(grep -E '^[A-Z_]+=' "$example")
+
 set -a
 # shellcheck source=/dev/null
 . "$ENV_FILE"
@@ -42,7 +52,7 @@ as_svc rsync -a --delete --exclude '.venv/' --exclude '__pycache__/' "${RELEASE_
 echo "$REVISION" | as_svc tee "${APP_DIR}/REVISION" >/dev/null
 
 step "Python 依存関係 (uv sync --frozen)"
-for app in sensor_data_reciver image_viewer; do
+for app in sensor_data_reciver image_viewer switchbot_ble; do
   as_svc uv sync --quiet --frozen --no-dev --project "${APP_DIR}/server/${app}"
 done
 
@@ -72,6 +82,10 @@ compose up -d --wait
 step "サービスを起動 / 再起動"
 sudo -n farmverse-ctl enable "$ENV_NAME"
 sudo -n farmverse-ctl restart "$ENV_NAME"
+# switchbot は有効化されている環境だけ再起動する (BLE アダプタを prod と共有するため、stg は既定で無効)
+if systemctl is-enabled --quiet "farmverse-switchbot@${ENV_NAME}.timer" 2>/dev/null; then
+  sudo -n farmverse-ctl restart "$ENV_NAME" switchbot
+fi
 
 step "状態"
 compose ps --format 'table {{.Service}}\t{{.Status}}'

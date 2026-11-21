@@ -66,7 +66,16 @@ fi
 
 step "systemd ユニット"
 install -m 644 "${DEPLOY_DIR}/systemd/"farmverse-*@.{service,timer} /etc/systemd/system/
+# インスタンス固有の drop-in (例: farmverse-switchbot@stg.timer.d)
+for dropin in "${DEPLOY_DIR}/systemd/"*.d; do
+  [[ -d "$dropin" ]] || continue
+  install -d "/etc/systemd/system/$(basename "$dropin")"
+  install -m 644 "$dropin"/*.conf "/etc/systemd/system/$(basename "$dropin")/"
+done
+# ホスト共通: BlueZ を毎晩 3:00 に再起動して BLE スキャンの詰まりを防ぐ
+install -m 644 "${SCRIPT_DIR}/files/etc/systemd/system/"nightly-bluetooth-restart.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
+systemctl enable --now nightly-bluetooth-restart.timer
 
 step "運用コマンド (farmverse-ctl) と sudoers"
 install -m 755 "${SCRIPT_DIR}/farmverse-ctl" /usr/local/sbin/farmverse-ctl

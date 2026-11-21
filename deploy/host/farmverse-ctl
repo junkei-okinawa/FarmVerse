@@ -2,11 +2,13 @@
 # FarmVerse のサービス操作ラッパー (/usr/local/sbin/farmverse-ctl)。
 # sudoers で運用者にパスワードなしの実行を許可するため、操作対象を FarmVerse のユニットだけに限定する。
 #
-#   sudo farmverse-ctl <start|stop|restart|enable|disable|status> <prod|stg> [receiver|viewer|storage-monitor]
+#   sudo farmverse-ctl <start|stop|restart|enable|disable|status> <prod|stg> [receiver|viewer|storage-monitor|switchbot]
+#
+# switchbot は BLE アダプタを prod と共有するため all に含めない (明示的に指定する)
 set -euo pipefail
 
 usage() {
-  echo "usage: farmverse-ctl <start|stop|restart|enable|disable|status> <prod|stg> [receiver|viewer|storage-monitor]" >&2
+  echo "usage: farmverse-ctl <start|stop|restart|enable|disable|status> <prod|stg> [receiver|viewer|storage-monitor|switchbot]" >&2
   exit 2
 }
 
@@ -19,6 +21,7 @@ case "$target" in
   receiver) units=("farmverse-receiver@${env}.service") ;;
   viewer) units=("farmverse-viewer@${env}.service") ;;
   storage-monitor) units=("farmverse-storage-monitor@${env}.timer") ;;
+  switchbot) units=("farmverse-switchbot@${env}.timer") ;;
   all) units=("farmverse-receiver@${env}.service" "farmverse-viewer@${env}.service" "farmverse-storage-monitor@${env}.timer") ;;
   *) usage ;;
 esac

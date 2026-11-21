@@ -1,3 +1,5 @@
+> **FarmVerse 取り込み後の注記:** ThinkPad では `deploy/systemd/farmverse-switchbot@.{service,timer}` を使い、`deploy/deploy.sh` でデプロイする。`nightly-bluetooth-restart.{service,timer}` は `deploy/host/files/etc/systemd/system/` に移動した (このファイルの手順は Raspberry Pi 向け)。
+
 # systemdによるSwitchBot BLE to InfluxDBの自動実行設定
 
 このディレクトリには、Raspberry Pi等のLinux環境で`switchbot-ble-to-influxdb`を10分ごとに自動実行するためのsystemd Unitファイルが含まれています。
