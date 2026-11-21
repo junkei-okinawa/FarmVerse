@@ -19,15 +19,19 @@ for f in "$ENV_FILE" "$SECRETS_FILE" /usr/local/sbin/farmverse-ctl; do
   [[ -e "$f" ]] || { echo "${f} がありません。先に sudo bash deploy/host/bootstrap_env.sh ${ENV_NAME} を実行してください" >&2; exit 1; }
 done
 
-# 雛形に増えた項目を env ファイルに追記する (既存の値は変更しない)
-example="${RELEASE_DIR}/deploy/env/${ENV_NAME}.env.example"
-while IFS= read -r line; do
-  key="${line%%=*}"
-  if ! grep -q "^${key}=" "$ENV_FILE"; then
-    printf '%s\n' "$line" >> "$ENV_FILE"
-    echo "${ENV_FILE} に ${key} を追加しました"
-  fi
-done < <(grep -E '^[A-Z_]+=' "$example")
+# 雛形に増えた項目を env / secrets ファイルに追記する (既存の値は変更しない)
+append_missing_keys() {
+  local file="$1" example="$2" line key
+  while IFS= read -r line; do
+    key="${line%%=*}"
+    if ! grep -q "^${key}=" "$file"; then
+      printf '%s\n' "$line" >> "$file"
+      echo "${file} に ${key} を追加しました"
+    fi
+  done < <(grep -E '^[A-Z_]+=' "$example")
+}
+append_missing_keys "$ENV_FILE" "${RELEASE_DIR}/deploy/env/${ENV_NAME}.env.example"
+append_missing_keys "$SECRETS_FILE" "${RELEASE_DIR}/deploy/env/${ENV_NAME}.secrets.env.example"
 
 set -a
 # shellcheck source=/dev/null
@@ -35,6 +39,11 @@ set -a
 # shellcheck source=/dev/null
 . "$SECRETS_FILE"
 set +a
+
+if [[ "$ENV_NAME" == prod && -z "${SLACK_WEBHOOK_URL:-}" ]]; then
+  echo "prod は SLACK_WEBHOOK_URL (${SECRETS_FILE}) の設定が必須です (アラートが通知されなくなるため)" >&2
+  exit 1
+fi
 
 compose() {
   docker compose --env-file "$ENV_FILE" --env-file "$SECRETS_FILE" -f "${APP_DIR}/deploy/compose.yaml" "$@"
@@ -69,6 +78,24 @@ if [[ -z "${INFLUXDB_TOKEN:-}" ]]; then
   set_env_value "$ENV_FILE" INFLUXDB_TOKEN "$INFLUXDB_TOKEN"
   echo "アプリ用の書き込みトークンを作成しました"
 fi
+# ホスト監視 (telegraf) 用の bucket。センサーデータとは分け、90 日で消す
+HOST_BUCKET_ID="$(influx_cli bucket list --org "$INFLUXDB_ORG" --name host_metrics --hide-headers 2>/dev/null | awk '{print $1}')"
+if [[ -z "$HOST_BUCKET_ID" ]]; then
+  HOST_BUCKET_ID="$(influx_cli bucket create --org "$INFLUXDB_ORG" --name host_metrics --retention 90d --hide-headers | awk '{print $1}')"
+  echo "bucket host_metrics (保持 90 日) を作成しました"
+fi
+if [[ -z "${TELEGRAF_INFLUX_TOKEN:-}" ]]; then
+  TELEGRAF_INFLUX_TOKEN="$(influx_cli auth create --org "$INFLUXDB_ORG" --write-bucket "$HOST_BUCKET_ID" \
+    --description "farmverse-${ENV_NAME} telegraf (write host_metrics)" --json | jq -r .token)"
+  set_env_value "$SECRETS_FILE" TELEGRAF_INFLUX_TOKEN "$TELEGRAF_INFLUX_TOKEN"
+  echo "telegraf 用の書き込みトークンを作成しました"
+fi
+if [[ -z "${GRAFANA_HOST_INFLUX_TOKEN:-}" ]]; then
+  GRAFANA_HOST_INFLUX_TOKEN="$(influx_cli auth create --org "$INFLUXDB_ORG" --read-bucket "$HOST_BUCKET_ID" \
+    --description "farmverse-${ENV_NAME} grafana (read host_metrics)" --json | jq -r .token)"
+  set_env_value "$SECRETS_FILE" GRAFANA_HOST_INFLUX_TOKEN "$GRAFANA_HOST_INFLUX_TOKEN"
+  echo "Grafana 用の読み取りトークン (host_metrics) を作成しました"
+fi
 if [[ -z "${GRAFANA_INFLUX_TOKEN:-}" ]]; then
   GRAFANA_INFLUX_TOKEN="$(influx_cli auth create --org "$INFLUXDB_ORG" --read-bucket "$BUCKET_ID" \
     --description "farmverse-${ENV_NAME} grafana (read)" --json | jq -r .token)"
@@ -78,6 +105,8 @@ fi
 
 step "Grafana を起動"
 compose up -d --wait
+# provisioning (datasource / dashboard / alerting) はマウントしたファイルなので、変更を読み込ませるため再起動する
+compose restart grafana
 
 step "サービスを起動 / 再起動"
 sudo -n farmverse-ctl enable "$ENV_NAME"

@@ -49,14 +49,38 @@ services:
       INFLUXDB_ORG: ${INFLUXDB_ORG:-agri}
       INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-balcony}
       GRAFANA_INFLUX_TOKEN: ${GRAFANA_INFLUX_TOKEN:-}
-      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      GRAFANA_HOST_INFLUX_TOKEN: ${GRAFANA_HOST_INFLUX_TOKEN:-}
+      # 未設定の環境 (stg) ではダミーの送信先になり、通知は飛ばない。prod は remote_deploy.sh が設定を必須にしている
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-https://hooks.slack.com/services/FARMVERSE/STG/disabled}
     volumes:
       - grafana-data:/var/lib/grafana
       - ../server/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ../server/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
-      # alerting は Slack に通知するため、既定では空ディレクトリをマウントして無効にする
-      # (prod は FV_GRAFANA_ALERTING_DIR=../server/grafana/provisioning/alerting を設定する)
-      - ${FV_GRAFANA_ALERTING_DIR:-./grafana/alerting-disabled}:/etc/grafana/provisioning/alerting:ro
+      # prod / stg で同じアラートルールを評価する (stg は通知先がダミー)
+      - ${FV_GRAFANA_ALERTING_DIR:-../server/grafana/provisioning/alerting}:/etc/grafana/provisioning/alerting:ro
+
+  # ホスト監視 (CPU・メモリ・温度・Wi-Fi・AC/バッテリー)。ホスト全体の指標なので、
+  # COMPOSE_PROFILES=host-metrics を設定した 1 つの環境だけで動かす (移行中は stg、本番切替後は prod)
+  telegraf:
+    image: telegraf:1.36
+    profiles: ["host-metrics"]
+    restart: unless-stopped
+    # /proc/net/wireless はネットワーク名前空間ごとなので、ホストのネットワークをそのまま使う
+    network_mode: host
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    environment:
+      INFLUX_URL: http://127.0.0.1:${INFLUX_PORT}
+      INFLUX_TOKEN: ${TELEGRAF_INFLUX_TOKEN:-}
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-agri}
+      HOST_PROC: /hostfs/proc
+      HOST_SYS: /hostfs/sys
+    volumes:
+      - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+      - ./telegraf/power_supply.sh:/etc/telegraf/power_supply.sh:ro
+      - /proc:/hostfs/proc:ro
+      - /sys:/hostfs/sys:ro
 
 volumes:
   influxdb-data:

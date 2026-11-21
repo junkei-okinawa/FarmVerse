@@ -1,0 +1,109 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: farmverse-host
+    folder: FarmVerse Alerts
+    interval: 1m
+    rules:
+      - uid: farmverse-host-ac-power-lost
+        title: "Host: AC power lost"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: farmverse-host-metrics
+            model:
+              refId: A
+              intervalMs: 30000
+              maxDataPoints: 43200
+              query: |
+                // telegraf (power_supply.sh) が 30 秒ごとに記録する AC の接続状態 (1 = 接続, 0 = 未接続)
+                from(bucket: "host_metrics")
+                  |> range(start: -5m)
+                  |> filter(fn: (r) => r._measurement == "power_supply" and r._field == "ac_online")
+                  |> group(columns: ["host"])
+                  |> last()
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              refId: C
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+        # telegraf やホスト自体が止まった場合 (停電でバッテリーも尽きた等) も通知する
+        noDataState: Alerting
+        execErrState: Alerting
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.host }} の AC 電源が切断されています (停電またはケーブル抜け)。バッテリー駆動中です"
+
+      - uid: farmverse-host-battery-low
+        title: "Host: battery low"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: farmverse-host-metrics
+            model:
+              refId: A
+              intervalMs: 30000
+              maxDataPoints: 43200
+              query: |
+                // AC 未接続のときのバッテリー残量 (%)。AC 接続中 (充電上限 80% で止めている) は対象外にする
+                ac = from(bucket: "host_metrics")
+                  |> range(start: -5m)
+                  |> filter(fn: (r) => r._measurement == "power_supply" and r._field == "ac_online")
+                  |> group(columns: ["host"])
+                  |> last()
+                  |> filter(fn: (r) => r._value == 0)
+                  |> keep(columns: ["host"])
+                cap = from(bucket: "host_metrics")
+                  |> range(start: -5m)
+                  |> filter(fn: (r) => r._measurement == "power_supply" and r._field == "battery_capacity")
+                  |> group(columns: ["host"])
+                  |> last()
+                join(tables: {ac: ac, cap: cap}, on: ["host"])
+                  |> keep(columns: ["host", "_time", "_value"])
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              refId: C
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 30
+        noDataState: OK
+        execErrState: Alerting
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.host }} のバッテリー残量が 30% を下回りました ({{ $values.B }}%)。5% で自動シャットダウンします"

@@ -15,3 +15,16 @@ datasources:
       defaultBucket: ${INFLUXDB_BUCKET}
     secureJsonData:
       token: ${GRAFANA_INFLUX_TOKEN}
+
+  # ホスト監視 (telegraf) の bucket。センサーデータとは分けている
+  - name: InfluxDB (host metrics)
+    uid: farmverse-host-metrics
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    jsonData:
+      version: Flux
+      organization: ${INFLUXDB_ORG}
+      defaultBucket: host_metrics
+    secureJsonData:
+      token: ${GRAFANA_HOST_INFLUX_TOKEN}
