@@ -3,6 +3,8 @@
 Description=FarmVerse SwitchBot BLE to InfluxDB (%i)
 Requires=bluetooth.service
 After=bluetooth.service network-online.target docker.service
+# 内蔵 BT のコントローラーが落ちた場合に自動で再接続する (deploy/host/farmverse-bt-recover)
+OnFailure=farmverse-bt-recover.service
 
 [Service]
 Type=oneshot

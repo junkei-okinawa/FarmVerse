@@ -74,6 +74,9 @@ for dropin in "${DEPLOY_DIR}/systemd/"*.d; do
 done
 # ホスト共通: BlueZ を毎晩 3:00 に再起動して BLE スキャンの詰まりを防ぐ
 install -m 644 "${SCRIPT_DIR}/files/etc/systemd/system/"nightly-bluetooth-restart.{service,timer} /etc/systemd/system/
+# ホスト共通: 内蔵 BT の xHCI コントローラーが落ちたときの自動復旧 (switchbot の OnFailure から起動)
+install -m 755 "${SCRIPT_DIR}/farmverse-bt-recover" /usr/local/sbin/farmverse-bt-recover
+install -m 644 "${SCRIPT_DIR}/files/etc/systemd/system/farmverse-bt-recover.service" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now nightly-bluetooth-restart.timer
 

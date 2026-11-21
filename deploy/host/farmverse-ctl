@@ -12,6 +12,11 @@ usage() {
   exit 2
 }
 
+# 内蔵 BT の手動復旧: sudo farmverse-ctl recover-bt
+if [[ "${1:-}" == recover-bt && $# -eq 1 ]]; then
+  exec systemctl start farmverse-bt-recover.service
+fi
+
 [[ $# -ge 2 && $# -le 3 ]] || usage
 action="$1"; env="$2"; target="${3:-all}"
 
