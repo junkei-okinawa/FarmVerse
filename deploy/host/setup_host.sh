@@ -90,6 +90,8 @@ step "ファイアウォール (LAN からのみ許可)"
 for port in 22 3000 8000 13000 18000; do
   ufw allow from "${LAN_CIDR}" to any port "${port}" proto tcp
 done
+# mDNS (avahi): farmverse-srv.local で名前解決できるようにする (DHCP で IP が変わっても接続できる)
+ufw allow from "${LAN_CIDR}" to any port 5353 proto udp
 ufw default deny incoming
 ufw default allow outgoing
 ufw --force enable
