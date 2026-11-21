@@ -26,6 +26,8 @@ groups:
                   |> filter(fn: (r) => r._measurement == "power_supply" and r._field == "ac_online")
                   |> group(columns: ["host"])
                   |> last()
+                  // Grafana の式 (reduce) は wide 形式だけを受け付けるため、値とラベル以外の列を落とす
+                  |> keep(columns: ["_time", "_value", "host"])
           - refId: B
             datasourceUid: __expr__
             model:
