@@ -79,7 +79,7 @@ if [[ -z "${INFLUXDB_TOKEN:-}" ]]; then
   echo "アプリ用の書き込みトークンを作成しました"
 fi
 # ホスト監視 (telegraf) 用の bucket。センサーデータとは分け、90 日で消す
-HOST_BUCKET_ID="$(influx_cli bucket list --org "$INFLUXDB_ORG" --name host_metrics --hide-headers 2>/dev/null | awk '{print $1}')"
+HOST_BUCKET_ID="$(influx_cli bucket list --org "$INFLUXDB_ORG" --name host_metrics --hide-headers 2>/dev/null | awk '{print $1}' || true)"
 if [[ -z "$HOST_BUCKET_ID" ]]; then
   HOST_BUCKET_ID="$(influx_cli bucket create --org "$INFLUXDB_ORG" --name host_metrics --retention 90d --hide-headers | awk '{print $1}')"
   echo "bucket host_metrics (保持 90 日) を作成しました"

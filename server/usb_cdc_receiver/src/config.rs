@@ -34,7 +34,7 @@ pub fn load_camera_configs() -> Vec<CameraConfig> {
     // 詳細なログ出力を追加（設定読み込みの診断用）
     info!("Loading camera configurations from cfg.toml...");
     info!(
-        "Raw config - cam1: '{}', cam2: '{}', cam3: '{}', cam4: '{}'",
+        "Raw config - cam1: '{}', cam2: '{}', cam3: '{}', cam4: '{}', cam5: '{}', cam6: '{}'",
         if config.image_sender_cam1.is_empty() {
             "<empty>"
         } else {
@@ -54,6 +54,16 @@ pub fn load_camera_configs() -> Vec<CameraConfig> {
             "<empty>"
         } else {
             config.image_sender_cam4
+        },
+        if config.image_sender_cam5.is_empty() {
+            "<empty>"
+        } else {
+            config.image_sender_cam5
+        },
+        if config.image_sender_cam6.is_empty() {
+            "<empty>"
+        } else {
+            config.image_sender_cam6
         }
     );
 
