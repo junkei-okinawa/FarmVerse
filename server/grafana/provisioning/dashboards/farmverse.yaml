@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: farmverse
+    orgId: 1
+    folder: FarmVerse
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards/json

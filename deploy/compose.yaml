@@ -1,0 +1,64 @@
+# FarmVerse ミドルウェア (InfluxDB + Grafana)。prod / stg で共通の定義を使い、差分は env ファイルで与える。
+# 設計: docs/2_ServerMigration/02_サーバー構築設計.md 4 章
+#
+#   docker compose --env-file /etc/farmverse/<env>.env -f /opt/farmverse/<env>/deploy/compose.yaml up -d
+#
+# コンテナは restart: unless-stopped なので、ホスト再起動時は dockerd が自動で起動する。
+name: farmverse-${FV_ENV:?FV_ENV is required}
+
+services:
+  influxdb:
+    # Pi と同じバージョンに固定する (バックアップをそのままリストアするため)。上げる場合は stg で先に検証する
+    image: influxdb:2.7.11
+    restart: unless-stopped
+    # Docker が公開したポートは ufw を通らないため、localhost にだけバインドする
+    ports: ["127.0.0.1:${INFLUX_PORT:?}:8086"]
+    environment:
+      # ボリュームが空の初回起動時だけ適用される (prod は Pi のバックアップを restore で上書きする)
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_ADMIN_PASSWORD:?}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-agri}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-balcony}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_ADMIN_TOKEN:?}
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+      - /srv/farmverse/${FV_ENV}/backups:/backups
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  grafana:
+    image: grafana/grafana-oss:12.0.0
+    restart: unless-stopped
+    ports: ["0.0.0.0:${GRAFANA_PORT:?}:3000"]
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # provisioning ファイルから ${...} で参照する値
+      FV_ENV: ${FV_ENV}
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-agri}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-balcony}
+      GRAFANA_INFLUX_TOKEN: ${GRAFANA_INFLUX_TOKEN:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ../server/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ../server/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      # alerting は Slack に通知するため、既定では空ディレクトリをマウントして無効にする
+      # (prod は FV_GRAFANA_ALERTING_DIR=../server/grafana/provisioning/alerting を設定する)
+      - ${FV_GRAFANA_ALERTING_DIR:-./grafana/alerting-disabled}:/etc/grafana/provisioning/alerting:ro
+
+volumes:
+  influxdb-data:
+  influxdb-config:
+  grafana-data:

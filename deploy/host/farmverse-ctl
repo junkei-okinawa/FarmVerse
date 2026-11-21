@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# FarmVerse のサービス操作ラッパー (/usr/local/sbin/farmverse-ctl)。
+# sudoers で運用者にパスワードなしの実行を許可するため、操作対象を FarmVerse のユニットだけに限定する。
+#
+#   sudo farmverse-ctl <start|stop|restart|enable|disable|status> <prod|stg> [receiver|viewer|storage-monitor]
+set -euo pipefail
+
+usage() {
+  echo "usage: farmverse-ctl <start|stop|restart|enable|disable|status> <prod|stg> [receiver|viewer|storage-monitor]" >&2
+  exit 2
+}
+
+[[ $# -ge 2 && $# -le 3 ]] || usage
+action="$1"; env="$2"; target="${3:-all}"
+
+case "$env" in prod|stg) ;; *) usage ;; esac
+
+case "$target" in
+  receiver) units=("farmverse-receiver@${env}.service") ;;
+  viewer) units=("farmverse-viewer@${env}.service") ;;
+  storage-monitor) units=("farmverse-storage-monitor@${env}.timer") ;;
+  all) units=("farmverse-receiver@${env}.service" "farmverse-viewer@${env}.service" "farmverse-storage-monitor@${env}.timer") ;;
+  *) usage ;;
+esac
+
+case "$action" in
+  start|stop|restart) exec systemctl "$action" "${units[@]}" ;;
+  enable|disable) exec systemctl "$action" --now "${units[@]}" ;;
+  status) exec systemctl --no-pager status "${units[@]}" ;;
+  *) usage ;;
+esac

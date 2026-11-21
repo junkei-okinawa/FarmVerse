@@ -1,0 +1,25 @@
+# FarmVerse 画像ビューア (server/image_viewer)。%i = prod / stg
+[Unit]
+Description=FarmVerse image viewer (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fv-%i
+Group=fv-%i
+EnvironmentFile=/etc/farmverse/%i.env
+WorkingDirectory=/opt/farmverse/%i/server/image_viewer
+ExecStart=/opt/farmverse/%i/server/image_viewer/.venv/bin/gunicorn main:app --workers 2 --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:${VIEWER_PORT} --keyfile /srv/farmverse/%i/tls/key.pem --certfile /srv/farmverse/%i/tls/cert.pem
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadOnlyPaths=/srv/farmverse/%i
+
+[Install]
+WantedBy=multi-user.target
