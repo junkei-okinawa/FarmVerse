@@ -105,8 +105,12 @@ fi
 
 step "Grafana を起動"
 compose up -d --wait
-# provisioning (datasource / dashboard / alerting) はマウントしたファイルなので、変更を読み込ませるため再起動する
+# provisioning (datasource / dashboard / alerting) と telegraf.conf はマウントしたファイルなので、
+# 変更を読み込ませるため再起動する (telegraf は host-metrics プロファイルの環境でだけ動いている)
 compose restart grafana
+if [[ -n "$(compose ps -q telegraf 2>/dev/null)" ]]; then
+  compose restart telegraf
+fi
 
 step "サービスを起動 / 再起動"
 sudo -n farmverse-ctl enable "$ENV_NAME"
