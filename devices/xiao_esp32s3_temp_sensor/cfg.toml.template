@@ -29,3 +29,7 @@ wifi_channel = 0
 #   0  : 定期再キャリブレーションを無効化
 # 温度変化・経時変化による RF 性能低下を防ぐため 100 サイクル程度が推奨
 recalibration_interval = 100
+
+# 検証用: 温度の読み取りに失敗したとき、ダミー温度 (25.0℃) を送信する  デフォルト: false
+#   プローブ故障時でも ESP-NOW → サーバーの経路を確認するためのもの。本番では false のまま
+# dummy_temp_on_read_failure = true
