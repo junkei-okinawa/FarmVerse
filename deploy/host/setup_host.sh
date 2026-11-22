@@ -33,7 +33,7 @@ fi
 step "パッケージのインストール"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y docker.io docker-compose-v2 just curl jq powertop
+apt-get install -y docker.io docker-compose-v2 just curl jq powertop nut
 if ! command -v uv >/dev/null; then
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
 fi
@@ -85,6 +85,9 @@ systemctl restart systemd-journald
 sshd -t
 systemctl try-reload-or-restart ssh.service
 update-grub
+
+step "ポタ電 (River 3 Plus) の監視"
+bash "${SCRIPT_DIR}/setup_power_station.sh"
 
 step "ファイアウォール (LAN からのみ許可)"
 for port in 22 3000 8000 13000 18000; do

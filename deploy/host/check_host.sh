@@ -52,6 +52,15 @@ for env in prod stg; do
   fi
 done
 
+echo "== ポタ電 (River 3 Plus)"
+if [[ -e /dev/farmverse-river3 ]]; then
+  check "farmverse-river3.service が稼働" systemctl is-active --quiet farmverse-river3.service
+  check "NUT で残量を読める" bash -c 'upsc river3@127.0.0.1 battery.charge >/dev/null 2>&1'
+  check "nut-monitor が masked (自動シャットダウンしない)" test "$(systemctl is-enabled nut-monitor 2>/dev/null)" = masked
+else
+  printf "  [--] /dev/farmverse-river3 は未接続\n"
+fi
+
 echo "== セキュリティ"
 check "sshd: パスワード認証無効" test -f /etc/ssh/sshd_config.d/10-farmverse.conf
 check "unattended-upgrades 自動再起動設定" test -f /etc/apt/apt.conf.d/52farmverse-unattended
