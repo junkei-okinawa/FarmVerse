@@ -69,6 +69,7 @@ install -m 644 "${FILES_DIR}/etc/apt/apt.conf.d/52farmverse-unattended" /etc/apt
 rm -f /etc/default/grub.d/99-farmverse.cfg
 install -m 644 "${FILES_DIR}/etc/default/grub.d/zz-farmverse.cfg" /etc/default/grub.d/
 install -m 644 "${FILES_DIR}/etc/modprobe.d/farmverse-btusb.conf" /etc/modprobe.d/
+install -m 644 -D "${FILES_DIR}/etc/NetworkManager/conf.d/99-farmverse-wifi-powersave.conf" /etc/NetworkManager/conf.d/99-farmverse-wifi-powersave.conf
 install -m 644 "${DEPLOY_DIR}/udev/70-farmverse-dongle.rules" /etc/udev/rules.d/
 
 step "UPower: バッテリー残量が尽きる直前は PowerOff (停電時)"
