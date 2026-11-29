@@ -110,8 +110,38 @@ fn main() -> anyhow::Result<()> {
         FreeRtos::delay_ms(500);
     }
 
+    // 画像の中身を Mac 側で確認するため、1 枚を base64 でシリアルに出力する
+    // (tools/dump_jpeg.py が BEGIN/END の間を JPEG に戻す)
+    match camera.get_framebuffer() {
+        Some(fb) => {
+            let data = fb.data();
+            println!("-----BEGIN JPEG {}x{} {}-----", fb.width(), fb.height(), data.len());
+            for chunk in data.chunks(57) {
+                println!("{}", base64_encode(chunk));
+            }
+            println!("-----END JPEG-----");
+            fb.fb_return();
+        }
+        None => error!("画像ダンプ用のフレーム取得失敗"),
+    }
+
     info!("動作確認完了");
     heartbeat(&mut led);
+}
+
+/// 依存クレートを増やさないための最小限の base64 エンコーダー
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        out.push(TABLE[(n >> 18) as usize & 63] as char);
+        out.push(TABLE[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { TABLE[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[n as usize & 63] as char } else { '=' });
+    }
+    out
 }
 
 /// 1 秒周期で LED を点滅させ続ける (ファームが生きていることの目印)
