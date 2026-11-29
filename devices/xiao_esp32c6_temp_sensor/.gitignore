@@ -1,0 +1,12 @@
+/.vscode
+/.embuild
+/target
+/cfg.toml
+
+# Third-party reference material (datasheets, Seeed board design files) stays local.
+# The Seeed KiCad symbol/footprint libraries are kept: hardware/*-lib-table points at them.
+/reference/*
+!/reference/xiao_esp32c6/
+/reference/xiao_esp32c6/*
+!/reference/xiao_esp32c6/Seeed_Studio_XIAO_Series.kicad_sym
+!/reference/xiao_esp32c6/Seeed_Studio_XIAO_Series.pretty/
