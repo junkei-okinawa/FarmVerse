@@ -5,7 +5,7 @@
 use esp_camera_rs::{Camera, CameraParams};
 use esp_idf_svc::hal::{
     delay::FreeRtos,
-    gpio::{Gpio2, Gpio33, Output, PinDriver, Pins},
+    gpio::{Gpio12, Gpio14, Gpio2, Gpio33, Gpio37, Output, PinDriver, Pins},
 };
 use esp_idf_sys::camera::{camera_fb_location_t_CAMERA_FB_IN_PSRAM, framesize_t};
 use log::{info, warn};
@@ -17,6 +17,11 @@ pub struct Board {
     pub led: PinDriver<'static, Gpio2, Output>,
     /// drop すると電源保持が外れるため、Board ごと保持し続けること
     pub bat_hold: PinDriver<'static, Gpio33, Output>,
+    /// BM8563 RTC の I2C (未設定のまま渡す)
+    pub rtc_sda: Gpio12,
+    pub rtc_scl: Gpio14,
+    /// BM8563 の INT (RTC_ALM)。電源スイッチの PWR_EN にもダイオード経由でつながる
+    pub rtc_int: Gpio37,
 }
 
 /// 電源保持 → LED 点滅 → PSRAM 確認 → カメラ初期化 の順に行う。
@@ -86,6 +91,9 @@ pub fn init(pins: Pins, frame_size: framesize_t, fb_count: usize) -> anyhow::Res
         camera,
         led,
         bat_hold: std::mem::ManuallyDrop::into_inner(bat_hold),
+        rtc_sda: pins.gpio12,
+        rtc_scl: pins.gpio14,
+        rtc_int: pins.gpio37,
     })
 }
 

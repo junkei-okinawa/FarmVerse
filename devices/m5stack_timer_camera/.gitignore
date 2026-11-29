@@ -1,2 +1,4 @@
 # Wi-Fi のパスワードを含むため
 cfg.toml
+# 別 worktree の .embuild へのシンボリックリンク
+.embuild
