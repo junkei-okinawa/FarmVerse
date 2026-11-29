@@ -25,7 +25,10 @@ pub struct Board {
 /// これより大きい解像度に切り替えるとバッファが足りなくなるため、使う最大解像度で初期化する。
 pub fn init(pins: Pins, frame_size: framesize_t, fb_count: usize) -> anyhow::Result<Board> {
     // 電源保持は他の処理より先に行う (バッテリー駆動時は PWR ボタンを離すと電源が落ちるため)
-    let mut bat_hold = PinDriver::output(pins.gpio33)?;
+    // 以降の初期化が `?` で失敗すると bat_hold が drop され、PinDriver の Drop がピンを無効化する。
+    // そうなると G33 が R26 (100k) で LOW に落ち、電池駆動では電源が切れてエラーログも出せない。
+    // ManuallyDrop で包み、失敗時もピンを HIGH のまま残す
+    let mut bat_hold = std::mem::ManuallyDrop::new(PinDriver::output(pins.gpio33)?);
     bat_hold.set_high()?;
     info!("BAT_HOLD (G33) = HIGH");
 
@@ -82,7 +85,7 @@ pub fn init(pins: Pins, frame_size: framesize_t, fb_count: usize) -> anyhow::Res
     Ok(Board {
         camera,
         led,
-        bat_hold,
+        bat_hold: std::mem::ManuallyDrop::into_inner(bat_hold),
     })
 }
 
