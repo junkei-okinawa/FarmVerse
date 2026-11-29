@@ -195,10 +195,9 @@ fn start_control_server(camera: Arc<Camera<'static>>) -> anyhow::Result<EspHttpS
     server.fn_handler::<anyhow::Error, _>("/capture", Method::Get, move |req| {
         // ストリームを見ていない間はバッファに古いフレームが溜まっている。
         // そのまま返すと設定変更前の画像になるため、バッファ数ぶん捨ててから撮る
+        // FrameBuffer は drop 時に fb_return するため、明示的に返却しない (二重返却になる)
         for _ in 0..FB_COUNT {
-            if let Some(stale) = cam.get_framebuffer() {
-                stale.fb_return();
-            }
+            drop(cam.get_framebuffer());
         }
         let Some(fb) = cam.get_framebuffer() else {
             req.into_response(500, None, &[])?
@@ -215,7 +214,7 @@ fn start_control_server(camera: Arc<Camera<'static>>) -> anyhow::Result<EspHttpS
                 ],
             )
             .and_then(|mut resp| resp.write_all(fb.data()));
-        fb.fb_return();
+        drop(fb);
         result?;
         Ok(())
     })?;
@@ -260,7 +259,7 @@ fn start_stream_server(camera: Arc<Camera<'static>>) -> anyhow::Result<EspHttpSe
                 .write_all(header.as_bytes())
                 .and_then(|_| resp.write_all(data))
                 .and_then(|_| resp.write_all(b"\r\n"));
-            fb.fb_return();
+            drop(fb); // 次のフレームを待つ前にバッファを返す
             if result.is_err() {
                 // ブラウザ側でタブを閉じた等
                 info!("ストリーム終了");

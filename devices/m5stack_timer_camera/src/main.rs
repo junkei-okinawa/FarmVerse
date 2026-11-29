@@ -46,7 +46,7 @@ fn main() -> anyhow::Result<()> {
                     soi,
                     eoi
                 );
-                fb.fb_return();
+                // FrameBuffer は drop 時に fb_return する (明示的に呼ぶと二重返却になる)
             }
             None => error!("撮影 {}/{}: フレーム取得失敗", i, CAPTURE_COUNT),
         }
@@ -63,7 +63,6 @@ fn main() -> anyhow::Result<()> {
                 println!("{}", base64_encode(chunk));
             }
             println!("-----END JPEG-----");
-            fb.fb_return();
         }
         None => error!("画像ダンプ用のフレーム取得失敗"),
     }
