@@ -67,15 +67,29 @@ python3 tools/dump_jpeg.py <シリアルログ> capture.jpg
 
 ### 動作確認できたもの
 
-- ESP-IDF v5.3.2 は `.embuild/` 方式でビルドできた。`.embuild/` に入ったツールは gcc `esp-13.2.0_20240530`、esp-clang、`idf5.3_py3.13_env`。`LIBCLANG_PATH` は設定していない
-- `board-info`: ESP32 rev v3.0、Flash 4MB、MAC `78:21:84:9b:d2:80`
-- PSRAM: 8MB を検出し、メモリテスト OK。マップされるのは 4MB (ESP32 の仮想アドレス空間の制約)
-- カメラ: SCCB アドレス 0x3C、PID 0x3660 (OV3660)
-- 撮影: 800x600 JPEG を 5/5 枚取得 (10–13KB)。SOI/EOI はすべて正常。起動直後の 1 回だけ `cam_hal: NO-SOI` の警告が出る
+共通:
 
-- 画像取り出し: 窓の外 (800x600, 24,868 bytes) を確認。初期状態はピントがずれてぼやけていた
-- camera_stream: 非公開 SSID (2.4GHz, WPA2) に接続できた。SVGA で約 10fps。解像度は QXGA / UXGA / SVGA の切り替えを確認
-- ピント調整: ブラウザでレンズを回して調整した。UXGA・画質 10 で 216KB の鮮明な画像を確認
+- ESP-IDF v5.3.2 は `.embuild/` 方式でビルドできた。`.embuild/` に入ったツールは gcc `esp-13.2.0_20240530`、esp-clang、`idf5.3_py3.13_env`。`LIBCLANG_PATH` は設定していない
+- `camera_stream` は非公開 SSID (2.4GHz, WPA2) に接続できた
+- 解像度の切り替え (QXGA / UXGA / SVGA) は 1 号機で確認した
+
+台ごと:
+
+| 項目 | 1 号機 | 2 号機 |
+|---|---|---|
+| MAC | `78:21:84:9b:d2:80` | `78:21:84:9b:cb:ec` |
+| チップ / Flash | ESP32 rev v3.0 / 4MB | ESP32 rev v3.0 / 4MB |
+| PSRAM | 8MB 検出、メモリテスト OK (4MB マップ) | 同左 |
+| カメラ | OV3660 (PID 0x3660, SCCB 0x3C) | 同左 |
+| bringup 撮影 | SVGA 5/5 枚、SOI/EOI 正常 | 同左 |
+| ストリーム (SVGA) | 約 10fps | 4 秒で 31 フレーム |
+| 出荷時のピント | ずれていて画像がぼやけた | 同左 |
+| ピント調整後 | UXGA・画質 10 で 216KB の鮮明な画像 | SXGA・画質 10 で 162KB の鮮明な画像 |
+
+補足:
+
+- PSRAM が 4MB しかマップされないのは ESP32 の仮想アドレス空間の制約による
+- 1 号機では、起動直後の 1 回だけ `cam_hal: NO-SOI` の警告が出た
 
 ### 確認できていないもの
 
