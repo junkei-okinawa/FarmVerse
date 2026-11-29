@@ -3,7 +3,14 @@
 M5Stack Timer Camera (無印 U082) の実機確認用です。
 ピン配置は [M5Stack 公式ドキュメント](https://docs.m5stack.com/en/unit/timercam) に従っています。
 
-## 動作
+| バイナリ | 用途 |
+|---|---|
+| `timer_camera_bringup` | 起動・カメラ・撮影の確認。1 枚を base64 でシリアル出力 |
+| `camera_stream` | ピント調整。Wi-Fi 接続し、ブラウザで MJPEG を見ながら解像度・画質を変更 |
+
+ボード初期化 (BAT_HOLD, LED, PSRAM, カメラ) は `src/lib.rs` に共通化している。
+
+## timer_camera_bringup の動作
 
 1. BAT_HOLD (G33) を HIGH にする (バッテリー駆動時の電源保持)
 2. LED (G2) を 3 回点滅させる
@@ -42,7 +49,19 @@ cp ../m5stack_unit_cam/Cargo.lock .
 cargo build --release
 espflash flash --port /dev/cu.usbserial-XXXX --monitor \
   target/xtensa-esp32-espidf/release/timer_camera_bringup
+
+# シリアルログから JPEG を取り出す
+python3 tools/dump_jpeg.py <シリアルログ> capture.jpg
 ```
+
+## camera_stream (ピント調整)
+
+1. `cp cfg.toml.template cfg.toml` で Wi-Fi の SSID / パスワード (2.4GHz) を書く。`cfg.toml` は `.gitignore` 対象
+2. `cargo build --release --bin camera_stream` で書き込み、シリアルに出る `http://<IP>/` をブラウザで開く
+3. 細かい模様のある被写体に向けて固定し、解像度 (UXGA/QXGA) と画質を固定してレンズを回す
+   - 同じ設定ならピントが合うほど JPEG が大きくなる。画面の「最大」が更新される位置がピントの合う位置
+4. ポート 80: 操作画面 `/`, `/status`, `/control?var=framesize|quality&val=N`, `/capture`。ポート 81: `/stream`
+   - esp_http_server は 1 サーバー 1 タスクのため、配信中も操作できるようサーバーを 2 つに分けている
 
 ## 確認結果 (2026-11-29, M1 Max)
 
@@ -54,9 +73,12 @@ espflash flash --port /dev/cu.usbserial-XXXX --monitor \
 - カメラ: SCCB アドレス 0x3C、PID 0x3660 (OV3660)
 - 撮影: 800x600 JPEG を 5/5 枚取得 (10–13KB)。SOI/EOI はすべて正常。起動直後の 1 回だけ `cam_hal: NO-SOI` の警告が出る
 
+- 画像取り出し: 窓の外 (800x600, 24,868 bytes) を確認。初期状態はピントがずれてぼやけていた
+- camera_stream: 非公開 SSID (2.4GHz, WPA2) に接続できた。SVGA で約 10fps。解像度は QXGA / UXGA / SVGA の切り替えを確認
+- ピント調整: ブラウザでレンズを回して調整した。UXGA・画質 10 で 216KB の鮮明な画像を確認
+
 ### 確認できていないもの
 
-- 画像の中身 (露出・ピント)
 - LED が実際に光るか (目視していない)
 - バッテリー駆動時に BAT_HOLD で電源を保持できるか
 - バッテリー電圧の測定 (G38)、BM8563 による起床、待機電流 (公式値は 2µA)

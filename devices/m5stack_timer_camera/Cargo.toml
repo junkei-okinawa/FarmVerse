@@ -10,6 +10,10 @@ rust-version = "1.85"
 name = "timer_camera_bringup"
 path = "src/main.rs"
 
+[[bin]]
+name = "camera_stream"
+path = "src/bin/camera_stream.rs"
+
 [profile.release]
 opt-level = "s"
 
@@ -22,6 +26,7 @@ anyhow = "1.0"
 log = "0.4"
 esp-idf-svc = "0.51.0"
 esp-idf-sys = "0.36"
+toml-cfg = "=0.2"
 esp-camera-rs = { git = "https://github.com/junkei-okinawa/esp-camera-rs.git", rev = "d101cf8fe1aea0f64a744df7db3a14986653fa3b" }
 
 [build-dependencies]
