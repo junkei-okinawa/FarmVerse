@@ -1,0 +1,39 @@
+# cfg.toml.template → cfg.toml にコピーして使用 (cfg.toml は .gitignore 済み)
+[xiao-esp32c6-get-temperature]
+
+# 計測間隔 (秒)  デフォルト: 600 = 10分
+measure_interval_s = 600
+
+# Deep Sleep 使用フラグ
+#   false: FreeRTOS delay でループ (USB モニタリング可)
+#   true : Deep Sleep で待機 → ウェイクアップ後 main() から再実行 (省電力)
+use_deep_sleep = false
+
+# WiFi/ESP-NOW 送信有効フラグ  デフォルト: true
+#   true : ESP-NOW で温度データを送信する (通常運用)
+#   false: WiFi を初期化せず温度計測のみ実行 (デバッグ・WiFi なし動作確認用)
+# ※ バイナリから WiFi コードを完全に除外したい場合は --no-default-features でビルドする
+# enable_wifi = true
+
+# ESP-NOW 送信先 MAC アドレス
+receiver_mac = "11:22:33:44:55:66"
+
+# ESP-NOW チャンネル番号
+#   0  : 現在の STA チャンネル (デフォルト) — ゲートウェイと異なる場合は送信失敗の原因になる
+#   1-13: 固定チャンネル — ゲートウェイ起動ログ "WiFiチャンネル: Primary: N" で確認して設定する
+#         ゲートウェイと同一チャンネルに固定することで ESP-NOW の配信ミスを防ぐ
+wifi_channel = 0
+
+# PHY 強制再キャリブレーション周期 (use_deep_sleep=true の時のみ有効)
+#   N  : N サイクルごとに NVS のキャリブレーションデータを消去し再キャリブレーションを実施
+#   0  : 定期再キャリブレーションを無効化
+# 温度変化・経時変化による RF 性能低下を防ぐため 100 サイクル程度が推奨
+recalibration_interval = 100
+
+# バッテリー電圧の下限 (mV, 0%相当) / 上限 (mV, 100%相当)
+# GPIO0 (D0) の ADC1 で抵抗分圧後の電圧を読み取り、分圧比 2.0 (100kΩ:100kΩ 1:1分圧)
+# で実電圧に換算した上でこの範囲からパーセンテージを算出する。
+# 14500 リチウムイオン電池の一般的な放電カットオフ 3.0V / 満充電 4.2V を参考に設定。
+# 実測値に応じて調整すること (docs/design.md の Voc/Isc 実測手順を参照)。
+battery_voltage_min_mv = 3000
+battery_voltage_max_mv = 4200
