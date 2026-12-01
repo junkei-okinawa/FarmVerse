@@ -1,0 +1,5 @@
+# camera_stream 用の設定。cfg.toml にコピーして値を書く (cfg.toml は gitignore 対象)
+[m5stack-timer-camera]
+# 2.4GHz の SSID (ESP32 は 5GHz 非対応)
+wifi_ssid = ""
+wifi_password = ""

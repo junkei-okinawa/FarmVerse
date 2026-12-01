@@ -26,3 +26,13 @@ __pycache__/
 *.log
 
 data/
+# Local agent / editor settings (per-machine, not shared)
+.agents/
+.claude/
+.instructions.md
+
+# Test coverage output
+.coverage
+
+# INA226 sample dump kept local only (earlier samples _1/_2 stay tracked)
+devices/xiao_esp32s3_temp_sensor/docs/ina226_samples_esp32s3_tempsensor_3.csv
