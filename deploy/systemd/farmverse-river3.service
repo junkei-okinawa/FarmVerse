@@ -1,0 +1,30 @@
+# EcoFlow River 3 Plus の電力値 (ソーラー入力・AC 出力など) を USB シリアルで読み、Telegraf に送る。
+# 環境 (prod/stg) に属さないホストの監視なので、テンプレートではなく 1 つだけ動かす。
+# River が抜けている間もプロセスは動き続け、挿し直されたら自動で読み取りを再開する。
+[Unit]
+Description=FarmVerse: EcoFlow River 3 Plus power metrics to Telegraf
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /usr/local/lib/farmverse/farmverse-river3 --device /dev/farmverse-river3 --udp 127.0.0.1:8094 --interval 30
+Restart=always
+RestartSec=30
+
+DynamicUser=yes
+SupplementaryGroups=dialout
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

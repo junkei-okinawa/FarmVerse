@@ -31,7 +31,14 @@ struct Config {
     /// 温度変化・経時変化によるRF性能低下を防ぐため定期的に実行する
     #[default(100)]
     recalibration_interval: u32,
+    /// 検証用: 温度の読み取りに失敗したとき、ダミー温度 (DUMMY_TEMP_C) を送信する。
+    /// プローブ故障時でも ESP-NOW → サーバーの経路を確認するためのもの。本番では false のまま。
+    #[default(false)]
+    dummy_temp_on_read_failure: bool,
 }
+
+/// dummy_temp_on_read_failure = true のとき、読み取り失敗時に送る温度 (℃)
+const DUMMY_TEMP_C: f32 = 25.0;
 
 // GPIO アサイン (XIAO ESP32-S3)
 //   D1 = GPIO2 : DS18B20 電源制御
@@ -114,6 +121,16 @@ fn main() -> Result<()> {
             Ok(temp) => info!("Temperature: {:.2}°C", temp),
             Err(e) => log::error!("Failed to read temperature: {:?}", e),
         }
+        let temp_result = match temp_result {
+            Err(_) if CONFIG.dummy_temp_on_read_failure => {
+                log::warn!(
+                    "Using dummy temperature {:.1}°C (dummy_temp_on_read_failure = true)",
+                    DUMMY_TEMP_C
+                );
+                Ok(DUMMY_TEMP_C)
+            }
+            other => other,
+        };
 
         // --- Step 2: WiFi 初期化 + ESP-NOW 送信 ---
         #[cfg(feature = "wifi")]

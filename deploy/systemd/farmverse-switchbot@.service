@@ -1,0 +1,21 @@
+# SwitchBot 温湿度計の BLE 広告を受信して InfluxDB に書き込む (server/switchbot_ble)。%i = prod / stg
+[Unit]
+Description=FarmVerse SwitchBot BLE to InfluxDB (%i)
+Requires=bluetooth.service
+After=bluetooth.service network-online.target docker.service
+# 内蔵 BT のコントローラーが落ちた場合に自動で再接続する (deploy/host/farmverse-bt-recover)
+OnFailure=farmverse-bt-recover.service
+
+[Service]
+Type=oneshot
+User=fv-%i
+Group=fv-%i
+EnvironmentFile=/etc/farmverse/%i.env
+WorkingDirectory=/opt/farmverse/%i/server/switchbot_ble
+ExecStart=/opt/farmverse/%i/server/switchbot_ble/.venv/bin/python main.py
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
