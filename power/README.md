@@ -8,6 +8,7 @@
 | ディレクトリ | 内容 |
 |---|---|
 | `manager/` | ThinkPad 上の常駐プログラム。ポタ電 A / B の残量・ソーラー入力を見て、スマートプラグ (系統からの A の充電) と ThinkPad の充電上限を制御する |
+| [`river_ble_mpy/`](river_ble_mpy/README.md) | 検証用。ESP32-C6 (MicroPython) から River 3 Plus を BLE で読む。見張りを ThinkPad から ESP32-C6 に移せるかを確かめるため |
 
 ポタ電の電力値の収集 (`deploy/host/farmverse-river3`) と NUT の設定は、サーバー構築側 (`deploy/host/`) にある。
 

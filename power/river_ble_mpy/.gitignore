@@ -1,0 +1,7 @@
+# EcoFlow アプリ由来の鍵テーブル (host/fetch_ha_ef_ble.py で取り出す)。公開リポジトリには含めない
+device/keydata.bin
+# EcoFlow アカウントの User ID (host/ef_login.py が書き出す)
+ecoflow_user_id
+# 取得した rabits/ha-ef-ble
+.ha-ef-ble/
+.ruff_cache/

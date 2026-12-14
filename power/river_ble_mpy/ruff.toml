@@ -1,0 +1,8 @@
+[lint.per-file-ignores]
+# device/ は MicroPython 上で動く。CPython 向けの書き換え提案のうち、MicroPython で使えないものを外す
+#   FURB181: hashlib の hexdigest() は MicroPython に無い
+#   UP031:   % 書式は MicroPython でも軽く確実に動くので、そのまま使う
+#   UP041:   MicroPython の asyncio はタイムアウトで asyncio.TimeoutError を送出する
+#   SIM115 / ASYNC230: 鍵テーブルのファイルは開いたまま、必要な 16 バイトだけ読む
+#   BLE001:  機能確認・試験用のスクリプトで、どの例外でも結果を表示して続ける
+"device/*.py" = ["FURB181", "UP031", "UP041", "SIM115", "ASYNC230", "BLE001"]
