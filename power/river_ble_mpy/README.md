@@ -49,7 +49,7 @@ uvx mpremote connect /dev/cu.usbmodem101 \
     cp device/efproto.py :efproto.py + cp device/ecdh160.py :ecdh160.py \
     + cp device/keydata.bin :keydata.bin + cp ecoflow_user_id :ecoflow_user_id
 
-# 5. 読み取り試験 (River A = シリアル末尾 5033。ef_read_c6.py の SN_SUFFIX)
+# 5. 読み取り試験 (River A = シリアル末尾 5033、River B = 6827。ef_read_c6.py の SN_SUFFIX)
 uvx mpremote connect /dev/cu.usbmodem101 run device/ef_read_c6.py
 ```
 

@@ -12,7 +12,7 @@ import bluetooth
 import ecdh160
 import efproto as ep
 
-SN_SUFFIX = "5033"   # River A
+SN_SUFFIX = "6827"   # River B (River A は 5033)
 READ_SECONDS = 60
 EF_MFR = 46517
 UUIDS = (  # (write, notify)

@@ -32,3 +32,15 @@ MicroPython で動くように書き直したものです。
 
 鍵テーブル (`keydata.py` の `_data`) はこのリポジトリに含めません。
 `host/fetch_ha_ef_ble.py` で、上記のコミットから取り出して使います。
+
+## python-kasa (プロトコルの参考のみ)
+
+- リポジトリ: https://github.com/python-kasa/python-kasa
+- 参照した版: 0.13.0 (ThinkPad の `farmverse-plug-guard` が使っている版)
+- ライセンス: GPL-3.0-or-later
+
+`device/tapo_klap.py` (Tapo の KLAP v2 クライアント) は、python-kasa の
+`kasa/transports/klaptransport.py` (`KlapTransportV2`、`KlapEncryptionSession`) を読んで
+プロトコルの手順 (認証ハッシュ、handshake1 / handshake2、鍵・IV・署名の導出、seq の扱い) を確認し、
+MicroPython 向けに新しく書いたものです。python-kasa のコードの複製は含みません。
+`host/verify_tapo_klap.py` は、python-kasa を import して計算結果を突き合わせます (python-kasa は同梱しません)。
