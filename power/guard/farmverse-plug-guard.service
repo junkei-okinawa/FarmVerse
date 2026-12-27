@@ -1,0 +1,11 @@
+[Unit]
+Description=FarmVerse: 仮の見張り (River A の残量でプラグ 1 を入り切り。power/manager までのつなぎ)
+After=network-online.target
+
+[Service]
+ExecStart=%h/bin/farmverse-plug-guard
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
