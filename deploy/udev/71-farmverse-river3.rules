@@ -1,0 +1,11 @@
+# EcoFlow River 3 Plus (USB-B の UPS 通信ポート)。USB で HID (UPS) と CDC-ACM (シリアル) の 2 つの口が出る。
+#   HID   : NUT (usbhid-ups) が残量・AC 状態を読む。USB 機器の権限は NUT 付属の 62-nut-usbups.rules が設定する
+#   シリアル: farmverse-river3.service がソーラー入力などの電力値を読む。挿し直しても名前が変わらないよう固定名を付ける
+SUBSYSTEM=="tty", ATTRS{idVendor}=="3746", ATTRS{idProduct}=="ffff", SYMLINK+="farmverse-river3", GROUP="dialout", MODE="0660"
+
+# USB 自動サスペンドで読み取りが途切れないよう、常に給電状態を保つ
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="3746", ATTR{idProduct}=="ffff", TEST=="power/control", ATTR{power/control}="on"
+
+# River は電池切れ・起動のたびに USB がつながり直す。usbhid-ups は起動時 (root 権限のあいだ) にしか
+# HID を開けず、つながり直した機器を開き直せない (insufficient permissions) ため、接続のたびにドライバーを再起動する
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="3746", ATTR{idProduct}=="ffff", RUN+="/usr/bin/systemctl --no-block restart nut-driver@river3.service"

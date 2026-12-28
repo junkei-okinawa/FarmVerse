@@ -37,6 +37,8 @@ groups:
                         _value: r.seconds_since_contact - (int(v: r._value) + 300),
                      }))
                   |> filter(fn: (r) => r._value > 0)
+                  // Grafana の式 (reduce) は wide 形式だけを受け付けるため、値とラベル以外の列を落とす
+                  |> keep(columns: ["_time", "_value", "mac_address"])
           - refId: B
             datasourceUid: __expr__
             model:
@@ -77,8 +79,16 @@ groups:
               intervalMs: 60000
               maxDataPoints: 43200
               query: |
-                // TEMP:-999 センチネル(センサー読み取り失敗)が直近の送信で検出されたデバイスを返す
-                from(bucket: "balcony")
+                // TEMP:-999 センチネル(センサー読み取り失敗)が直近の送信で検出された温度センサーを返す。
+                // カメラ (Unit Cam) は温度センサーを持たず常に TEMP:-999 を送るため、
+                // 直近 7 日に有効な温度を一度でも送ってきたデバイス (= 温度センサー) だけを対象にする。
+                temp_sensors = from(bucket: "balcony")
+                  |> range(start: -7d)
+                  |> filter(fn: (r) => r._measurement == "data" and r._field == "temperature")
+                  |> group(columns: ["mac_address"])
+                  |> last()
+                  |> keep(columns: ["mac_address"])
+                errors = from(bucket: "balcony")
                   |> range(start: -20m)
                   |> filter(fn: (r) => r._measurement == "data" and r._field == "sensor_error_temp")
                   |> filter(fn: (r) => r.mac_address !~ /aa:bb:cc:dd:ee:.*/)
@@ -86,6 +96,9 @@ groups:
                   |> last()
                   |> map(fn: (r) => ({ r with _value: if r._value then 1 else 0 }))
                   |> filter(fn: (r) => r._value == 1)
+                join(tables: {e: errors, t: temp_sensors}, on: ["mac_address"])
+                  // Grafana の式 (reduce) は wide 形式だけを受け付けるため、値とラベル以外の列を落とす
+                  |> keep(columns: ["_time", "_value", "mac_address"])
           - refId: B
             datasourceUid: __expr__
             model:

@@ -1,0 +1,37 @@
+[package]
+name = "espnow-test-sender"
+version = "0.1.0"
+authors = ["junkei_okinawa <ceazy.x2.okinawan@gmail.com>"]
+edition = "2021"
+resolver = "2"
+rust-version = "1.77"
+
+[[bin]]
+name = "espnow_test_sender"
+path = "src/main.rs"
+
+[lib]
+name = "espnow_test_sender"
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = "s"
+
+[profile.dev]
+debug = true
+opt-level = "z"
+
+# ホスト (テスト用) で必要な依存のみ
+[dependencies]
+log = "0.4"
+anyhow = "1.0"
+
+# ESP32 ターゲット専用の依存 (ホストテスト時はコンパイル対象外)
+[target.'cfg(any(target_arch = "riscv32", target_arch = "xtensa"))'.dependencies]
+esp-idf-svc = "0.51.0"
+esp-idf-sys = "0.36"
+toml-cfg = "=0.2"
+
+[build-dependencies]
+embuild = { version = "0.33", features = ["espidf"] }
+toml-cfg = "=0.2"
