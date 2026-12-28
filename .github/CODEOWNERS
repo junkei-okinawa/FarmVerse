@@ -1,0 +1,38 @@
+# junkei の承認が必須のパス。理由は docs/SECURITY.md §6。
+# 効かせるには、develop・staging・main の ruleset で「Require review from Code Owners」を有効にする。
+# パスで判定できない変更には needs-owner ラベルを付ける (CLAUDE.md)。
+
+# ルールそのもの
+/docs/PRODUCT.md                @junkei-okinawa
+/docs/DESIGN.md                 @junkei-okinawa
+/docs/SECURITY.md               @junkei-okinawa
+/docs/RELEASE.md                @junkei-okinawa
+/CLAUDE.md                      @junkei-okinawa
+/.claude/                       @junkei-okinawa
+/.github/                       @junkei-okinawa
+
+# 電源制御
+/power/                         @junkei-okinawa
+/docs/3_PowerSystem/            @junkei-okinawa
+
+# SSH・ホストの権限・systemd (deploy/ は PR #51 で追加される)
+/deploy/                        @junkei-okinawa
+*.service                       @junkei-okinawa
+*.timer                         @junkei-okinawa
+
+# 秘密情報の扱い
+.env*                           @junkei-okinawa
+*.env                           @junkei-okinawa
+cfg.toml*                       @junkei-okinawa
+.gitignore                      @junkei-okinawa
+
+# 依存
+.gitmodules                     @junkei-okinawa
+/sensors/                       @junkei-okinawa
+Cargo.toml                      @junkei-okinawa
+Cargo.lock                      @junkei-okinawa
+pyproject.toml                  @junkei-okinawa
+uv.lock                         @junkei-okinawa
+package.json                    @junkei-okinawa
+package-lock.json               @junkei-okinawa
+idf_component.yml               @junkei-okinawa
