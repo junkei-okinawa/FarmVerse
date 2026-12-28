@@ -89,7 +89,7 @@ CODEOWNERS のパスに当てはまらなくても、上の対象に触れる変
 ## リポジトリの決まり
 
 - 返答、issue、PR、文書は日本語で書く
-- 図は mermaid で書く (mermaid で表せないものは UML)。文字を並べた図 (ASCII アート) は使わない
+- 図は mermaid で書く (mermaid で表せないものは UML)。文字を並べた図 (ASCII アート) は使わない。フロー図は上から下へ流す (`flowchart TB`)。横に長いと、画面で縮んで読みにくい
 - Python は `uv run` で動かす。`python`・`pytest` を直接実行しない
 - ESP32 のビルド手順は、各 `devices/<機体>/README.md` に従う
 - GitHub の操作は Claude 用のアカウントで行う。junkei の認証情報で承認やマージをしない (RELEASE.md §5)

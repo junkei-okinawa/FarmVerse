@@ -5,7 +5,7 @@
 ## 1. ブランチと環境
 
 ```mermaid
-flowchart LR
+flowchart TB
     F["feat/* fix/* docs/*"] -->|PR| D["develop<br/>開発: M1 Max"]
     D -->|PR| S["staging<br/>検証: ThinkPad stg"]
     S -->|"PR (junkei の承認)"| M["main<br/>本番: ThinkPad prod"]
