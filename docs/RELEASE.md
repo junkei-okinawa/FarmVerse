@@ -5,14 +5,26 @@
 ## 1. ブランチと環境
 
 ```mermaid
-flowchart TB
-    F["feat/* fix/* docs/*"] -->|PR| D["develop<br/>開発: M1 Max"]
-    D -->|PR| S["staging<br/>検証: ThinkPad stg"]
-    S -->|"PR (junkei の承認)"| M["main<br/>本番: ThinkPad prod"]
-    M -->|切り出す| H["hotfix/*"]
-    H -->|"PR (junkei の承認)"| M
-    M -.->|hotfix の取り込み| S
-    M -.->|hotfix の取り込み| D
+gitGraph LR:
+    commit id: "公開中の版" tag: "v2026.12.0"
+    branch staging order: 2
+    branch develop order: 3
+    branch "feat/*" order: 4
+    commit id: "実装"
+    checkout develop
+    merge "feat/*" id: "開発環境で確認"
+    checkout staging
+    merge develop id: "検証環境で確認"
+    checkout main
+    merge staging id: "junkei が承認" tag: "v2026.12.1"
+    branch "hotfix/*" order: 1
+    commit id: "緊急の修正"
+    checkout main
+    merge "hotfix/*" id: "junkei が承認 (緊急)" tag: "v2026.12.2"
+    checkout staging
+    merge main id: "staging に取り込む"
+    checkout develop
+    merge main id: "develop に取り込む"
 ```
 
 | ブランチ | 環境 | 役割 | 入れる条件 |
