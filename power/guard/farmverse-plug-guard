@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# 仮の見張り (power/manager ができるまで)。設計書 docs/3_PowerSystem §5 の優先 1 と通知。
+#   A の残量 <= ON_AT -> プラグ 1 オン / >= OFF_AT -> オフ / 間は何もしない
+#   A の残量が 2 分以上読めない -> 安全側でオン
+# プラグの IP は固定できない (ルーターの仕様) ので、MAC アドレスで探し、平常時から応答を確かめる。
+set -u
+
+CONF_DIR="${CONF_DIR:-$HOME/.config/farmverse}"
+STATE_DIR="${STATE_DIR:-$HOME/.local/state/farmverse-plug-guard}"
+set -a
+# shellcheck disable=SC1091
+. "$CONF_DIR/tapo.env"
+# shellcheck disable=SC1091
+if [ -r "$CONF_DIR/notify.env" ]; then . "$CONF_DIR/notify.env"; fi
+set +a
+export KASA_USERNAME="$TAPO_EMAIL" KASA_PASSWORD="$TAPO_PASSWORD"
+
+MAC="${MAC:-ec:b9:31:ff:b7:2a}"
+SUBNET="${SUBNET:-192.168.0}"
+# A は放電下限 (アプリの設定、5%) で出力を止め、ThinkPad への給電が切れる (2026-12-26 は下限 15% で停止)。AC 充電はバックアップリザーブ (40%) まで。
+ON_AT="${ON_AT:-25}"
+OFF_AT="${OFF_AT:-40}"
+LOW_AT="${LOW_AT:-20}"              # ON_AT より下がったら充電できていないので通知する
+FAIL_LIMIT="${FAIL_LIMIT:-120}"
+INTERVAL="${INTERVAL:-30}"
+CHECK_INTERVAL="${CHECK_INTERVAL:-300}"  # プラグの応答を確かめる間隔
+ALERT_AFTER="${ALERT_AFTER:-300}"        # プラグが応答しないまま、この秒数で通知する
+KASA_BIN="${KASA_BIN:-$HOME/.local/bin/kasa}"
+AC_FILE="${AC_FILE:-/sys/class/power_supply/AC/online}"
+MAX_CYCLES="${MAX_CYCLES:-0}"            # 0 は無限 (テスト用)
+SLACK_WEBHOOK_URL="${SLACK_WEBHOOK_URL:-}"
+
+mkdir -p "$STATE_DIR"
+IP_FILE="$STATE_DIR/plug_ip"
+OUTBOX="$STATE_DIR/outbox"
+
+log() { echo "$(date "+%F %T") $*"; }
+
+# --- 通知 -------------------------------------------------------------------
+# 送れないとき (ルーターの停止など) は outbox に残し、次の周回で送り直す。
+notify() {
+  log "通知: $1"
+  echo "$(date "+%m/%d %H:%M:%S") $1" >> "$OUTBOX"
+}
+flush_outbox() {
+  [ -s "$OUTBOX" ] || return 0
+  if [ -z "$SLACK_WEBHOOK_URL" ]; then
+    log "WARN SLACK_WEBHOOK_URL が未設定のため、通知を送れない"
+    : > "$OUTBOX"
+    return 0
+  fi
+  local text
+  text=$(tail -n 20 "$OUTBOX" | tr -d '"\\' | awk '{printf "%s\\n", $0}')
+  # URL は秘密なので、プロセス一覧に出ないように標準入力で渡す
+  if printf 'url = "%s"\n' "$SLACK_WEBHOOK_URL" | curl -fsS -m 10 -o /dev/null -K - \
+      -H 'Content-type: application/json' \
+      --data "{\"text\":\"[FarmVerse 電源]\\n${text}\"}" 2>/dev/null; then
+    : > "$OUTBOX"
+  fi
+}
+# alert <key> <1: 異常 / 0: 正常> <異常の文> <復帰の文>  -- 状態が変わったときだけ通知する
+alert() {
+  local flag="$STATE_DIR/alert.$1"
+  if [ "$2" = 1 ] && [ ! -e "$flag" ]; then
+    : > "$flag"; notify "$3"
+  elif [ "$2" = 0 ] && [ -e "$flag" ]; then
+    rm -f "$flag"; notify "$4"
+  fi
+}
+
+# --- プラグ -----------------------------------------------------------------
+PLUG_IP=""; PLUG_STATE=""; PLUG_ERR=""
+# $1 の IP にプラグ 1 がいれば、PLUG_IP と PLUG_STATE を入れて成功
+read_state() {
+  local out
+  out=$(timeout 60 "$KASA_BIN" --host "$1" state 2>&1)
+  if ! grep -qi "MAC.*$MAC" <<<"$out"; then
+    PLUG_ERR="$1: $(grep -v '^ *$' <<<"$out" | grep -i -m1 -E 'error|timed out|fail')"
+    return 1
+  fi
+  case "$out" in
+    *"Device state: True"*) PLUG_STATE=on ;;
+    *"Device state: False"*) PLUG_STATE=off ;;
+    *) PLUG_ERR="$1: 状態を読み取れない"; return 1 ;;
+  esac
+  PLUG_IP="$1"
+}
+neigh_ips() { ip -4 neigh | awk -v m="$MAC" 'tolower($0) ~ tolower(m) {print $1}'; }
+sweep() {
+  local i
+  for i in $(seq 1 254); do ping -c1 -W1 "$SUBNET.$i" >/dev/null 2>&1 & done
+  wait
+}
+# 前回の IP -> ARP 表 -> サブネット全体の順に探す
+find_plug() {
+  local saved ip
+  PLUG_ERR="LAN に MAC $MAC が見つからない"
+  saved=$(cat "$IP_FILE" 2>/dev/null)
+  if [ -n "$saved" ] && read_state "$saved"; then return 0; fi
+  for ip in $(neigh_ips); do
+    [ "$ip" = "$saved" ] || ! read_state "$ip" || { remember_ip "$saved"; return 0; }
+  done
+  sweep
+  for ip in $(neigh_ips); do
+    if read_state "$ip"; then remember_ip "$saved"; return 0; fi
+  done
+  return 1
+}
+remember_ip() {
+  echo "$PLUG_IP" > "$IP_FILE"
+  log "プラグ 1 の IP: ${1:-未記録} -> $PLUG_IP"
+}
+
+LAST_CMD=""; OP_FAILS=0
+set_plug() {  # $1 = on|off, $2 = 理由
+  if find_plug; then
+    if [ "$PLUG_STATE" != "$1" ]; then
+      timeout 60 "$KASA_BIN" --host "$PLUG_IP" "$1" >/dev/null 2>&1
+      # コマンドの終了コードではなく、状態を読み直して確かめる
+      read_state "$PLUG_IP" && [ "$PLUG_STATE" != "$1" ] && PLUG_ERR="$PLUG_IP: $1 を送ったが $PLUG_STATE のまま"
+    fi
+    if [ "$PLUG_STATE" = "$1" ]; then
+      log "プラグ 1 を $1 にした (ip=$PLUG_IP, 理由: $2)"
+      LAST_CMD="$1"; OP_FAILS=0
+      alert op 0 "" "プラグ 1 の操作が復帰した ($1)"
+      return 0
+    fi
+  fi
+  log "ERROR プラグ 1 を $1 にできなかった (理由: $2, 原因: $PLUG_ERR)"
+  LAST_CMD=""; OP_FAILS=$((OP_FAILS + 1))
+  if (( OP_FAILS >= 2 )); then
+    alert op 1 "プラグ 1 を $1 にできない (理由: $2)。手動で確認してください" ""
+  fi
+  return 1
+}
+
+LAST_CHECK=0; DOWN_SINCE=0
+check_plug() {  # $1 = 今の時刻, $2 = A の残量 (読めなければ空)
+  (( DOWN_SINCE == 0 && $1 - LAST_CHECK < CHECK_INTERVAL )) && return 0
+  LAST_CHECK=$1
+  if find_plug; then
+    DOWN_SINCE=0
+    alert plug 0 "" "プラグ 1 の応答が戻った (ip=$PLUG_IP)"
+    # 残量が少ないのにオフになっていたら (手動の操作、プラグの再起動) 入れ直す
+    if [ -n "$2" ] && (( $2 <= ON_AT )) && [ "$PLUG_STATE" = off ]; then LAST_CMD=""; fi
+  else
+    (( DOWN_SINCE == 0 )) && { DOWN_SINCE=$1; log "ERROR プラグ 1 が応答しない ($PLUG_ERR)"; }
+    if (( $1 - DOWN_SINCE >= ALERT_AFTER )); then
+      alert plug 1 "プラグ 1 が $(($1 - DOWN_SINCE)) 秒応答しない (A の残量 ${2:-不明}%)。Wi-Fi とプラグを確認してください" ""
+    fi
+  fi
+}
+
+# --- 本体 -------------------------------------------------------------------
+LAST_OK=$(date +%s); AC_OFF_COUNT=0; CYCLES=0
+log "開始 (オン <= ${ON_AT}%, オフ >= ${OFF_AT}%)"
+while :; do
+  now=$(date +%s)
+  charge=$(timeout 10 upsc river3 battery.charge 2>/dev/null)
+  [[ "$charge" =~ ^[0-9]+$ ]] || charge=""
+
+  check_plug "$now" "$charge"
+
+  if [ -n "$charge" ]; then
+    LAST_OK=$now
+    alert ups 0 "" "A の残量が読めるようになった (${charge}%)"
+    if (( charge <= ON_AT )) && [ "$LAST_CMD" != on ]; then set_plug on "残量 ${charge}%"
+    elif (( charge >= OFF_AT )) && [ "$LAST_CMD" != off ]; then set_plug off "残量 ${charge}%"
+    fi
+    if (( charge <= LOW_AT )); then
+      alert low 1 "A の残量が ${charge}%。5% で ThinkPad への給電が止まります" ""
+    elif (( charge >= ON_AT )); then
+      alert low 0 "" "A の残量が ${charge}% に戻った"
+    fi
+  elif (( now - LAST_OK >= FAIL_LIMIT )); then
+    alert ups 1 "A の残量が $((now - LAST_OK)) 秒読めない (USB 監視)。プラグ 1 をオンにします" ""
+    [ "$LAST_CMD" = on ] || set_plug on "残量が $((now - LAST_OK)) 秒読めない"
+  fi
+
+  # ThinkPad が内蔵バッテリーで動いている (2 回続いたら通知)
+  if [ "$(cat "$AC_FILE" 2>/dev/null)" = 0 ]; then
+    AC_OFF_COUNT=$((AC_OFF_COUNT + 1))
+    (( AC_OFF_COUNT >= 2 )) && alert ac 1 "ThinkPad への給電が止まった (内蔵バッテリー駆動)。A の DC 出力を確認してください" ""
+  else
+    AC_OFF_COUNT=0
+    alert ac 0 "" "ThinkPad への給電が戻った"
+  fi
+
+  flush_outbox
+  CYCLES=$((CYCLES + 1))
+  (( MAX_CYCLES > 0 && CYCLES >= MAX_CYCLES )) && break
+  sleep "$INTERVAL"
+done

@@ -1,0 +1,9 @@
+[Unit]
+Description=FarmVerse: ポタ電 A の前月の集計をカレンダーの予定に追記
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/uv run %h/bin/farmverse-monthly-report.py
+# ネットワークが無いときは 1 時間後にやり直す
+Restart=on-failure
+RestartSec=3600
