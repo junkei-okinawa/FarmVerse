@@ -30,19 +30,27 @@ rand() { openssl rand -base64 48 | tr -d '/+=\n' | cut -c1-"$1"; }
 id "$SVC_USER" >/dev/null 2>&1 || { echo "${SVC_USER} がありません。先に setup_host.sh を実行してください" >&2; exit 1; }
 
 step "データディレクトリ (${SRV_DIR})"
+# この中は fv-<env> (デプロイしたコード) が書き換えられる。リンクを root がたどらないようにする
+for d in images tls backups; do
+  if [[ -L "$SRV_DIR/$d" ]]; then
+    echo "$SRV_DIR/$d がシンボリックリンクです。中身を確かめてから消してください" >&2
+    exit 1
+  fi
+done
 install -d -m 750 -o "$SVC_USER" -g "$SVC_USER" "$SRV_DIR" "$SRV_DIR/images" "$SRV_DIR/tls"
 # InfluxDB コンテナは UID 1000 で動き、influx backup の出力先として使う
 install -d -m 750 -o 1000 -g "$SVC_USER" "$SRV_DIR/backups"
 
 step "image_viewer 用の自己署名 TLS 証明書"
-if [[ ! -f "$SRV_DIR/tls/cert.pem" ]]; then
-  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+# root ではなく fv-<env> として作る
+as_svc() { runuser -u "$SVC_USER" -- "$@"; }
+if ! as_svc test -f "$SRV_DIR/tls/cert.pem"; then
+  as_svc openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
     -keyout "$SRV_DIR/tls/key.pem" -out "$SRV_DIR/tls/cert.pem" \
     -subj "/CN=farmverse-srv" \
     -addext "subjectAltName=DNS:farmverse-srv,DNS:farmverse-srv.local" 2>/dev/null
-  chown "$SVC_USER:$SVC_USER" "$SRV_DIR/tls/"*.pem
-  chmod 600 "$SRV_DIR/tls/key.pem"
-  chmod 644 "$SRV_DIR/tls/cert.pem"
+  as_svc chmod 600 "$SRV_DIR/tls/key.pem"
+  as_svc chmod 644 "$SRV_DIR/tls/cert.pem"
 else
   echo "既存の証明書を使います"
 fi
