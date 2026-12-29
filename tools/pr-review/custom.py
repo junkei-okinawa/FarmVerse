@@ -32,7 +32,7 @@ CONFIG = Path.home() / ".config/farmverse/pr-review.env"
 
 
 # ─── 道具を変えるとき ──────────────────────────────────────────────────────
-# main と違う版で投稿できるのは、このブランチ名で、このディレクトリを変える PR だけ
+# develop と違う版で投稿できるのは、このブランチ名で、このディレクトリを変える PR だけ
 TOOL_BRANCH = "tool/"
 TOOL_DIR = "tools/pr-review/"
 

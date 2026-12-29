@@ -39,6 +39,7 @@ gitGraph LR:
 - `develop`・`staging`・`main` に直接 push しない。force push と削除もしない
 - `develop` → `staging` → `main` の PR はマージコミットで入れる (squash や rebase にすると履歴がずれ、次の PR で同じ変更がまた衝突する)
 - 順番を飛ばさない。`main` に入れてよいのは `staging` と `hotfix/*` だけ
+- PR のレビューは、[tools/pr-review](../tools/pr-review/README.md) で別のセッションの Claude にさせる。
 
 ### stg と本番は同じ ThinkPad に載っている
 
@@ -50,8 +51,6 @@ gitGraph LR:
 
 これらを ThinkPad に入れる作業は、ブランチがどこであっても本番の変更として扱う。事前に junkei の承認を得て、戻し方を用意し、junkei が対応できる時間に行う。
 Linux に固有の部分 (udev、systemd、BLE) は開発環境の Mac では確かめられないので、「開発環境では未確認」と PR に書く。
-
-PR のレビューは、[tools/pr-review](../tools/pr-review/README.md) で別のセッションの Claude にさせる。
 
 ## 2. 通常のリリース
 

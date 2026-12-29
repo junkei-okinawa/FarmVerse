@@ -526,7 +526,7 @@ def post(gh, app, number, model, head, data, diff, threads, unchanged=lambda: Tr
     print(f"投稿した: review {posted['id']} ({model}, {head[:7]})")
 
 
-def check_tool_is_main(allow, here=None):
+def check_tool_is_trusted(allow, here=None):
     """このディレクトリの全ファイルが TRUSTED と同じか (余分なファイルも不可)。"""
     if allow:
         return
@@ -542,7 +542,7 @@ def check_tool_is_main(allow, here=None):
 
 
 def check_unmerged_allowed(gh, pr, args):
-    """main と違う版で投稿できるのは、道具を直す PR だけ。うっかりを防ぐもので、強制ではない。"""
+    """develop と違う版で投稿できるのは、道具を直す PR だけ。うっかりを防ぐもので、強制ではない。"""
     if not args.allow_unmerged or args.status or args.dry_run:
         return
     if pr["head"]["ref"].startswith(C.TOOL_BRANCH) and any(
@@ -589,11 +589,14 @@ def look(gh, number, approver, head_at):
 
 def run(args):
     sh("git", "fetch", "-q", "origin", "main", "develop")
-    check_tool_is_main(args.allow_unmerged)
+    check_tool_is_trusted(args.allow_unmerged)
     load_custom()
     repo = sh(C.GH, "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").decode().strip()
     gh = GitHub(repo)
-    approver = C.approver(read_main)
+    try:
+        approver = C.approver(read_main)
+    except (IndexError, TypeError) as e:
+        raise ReviewError("main の docs/RELEASE.md の「承認者の一覧」を読めない") from e
     app = None if args.dry_run else ReviewApp(repo)
 
     while True:
@@ -619,7 +622,9 @@ def run(args):
             return {"limit": 3, "fix": 2}.get(action, 0)
         if action == "request_approval":
             sh("git", "fetch", "-q", "origin", base)
-            if C.approval_required(pr, gh.all(f"pulls/{args.pr}/files"), gh, lambda path: read_at(base, path)):
+            required = C.approval_required(pr, gh.all(f"pulls/{args.pr}/files"), gh, lambda path: read_at(base, path))
+            # 承認者がコメントした PR は、不要でも知らせる。承認者のスレッドは本人しか解決しないため
+            if required or open_threads or approver_at:
                 request_approval(gh, args.pr, head, comments, approver, approver_at, open_threads)
             else:
                 print("この PR は承認が不要")

@@ -397,7 +397,7 @@ class Custom(unittest.TestCase):
     def test_not_loaded_when_different_from_main(self):
         args = argparse.Namespace(pr=4, status=False, dry_run=None, allow_unmerged=False)
         with mock.patch.object(r, "sh", return_value=b"o/r"), mock.patch.object(
-                r, "check_tool_is_main", side_effect=r.ReviewError("違う")), mock.patch.object(
+                r, "check_tool_is_trusted", side_effect=r.ReviewError("違う")), mock.patch.object(
                 r, "load_custom") as load, self.assertRaises(r.ReviewError):
             r.run(args)
         load.assert_not_called()
@@ -424,20 +424,20 @@ class Files(unittest.TestCase):
             r.export_head("h1", Path(d))
             self.assertEqual([p.name for p in Path(d).iterdir()], ["ok.txt"])
 
-    def test_tool_must_equal_main(self):
+    def test_tool_must_equal_trusted(self):
         def fake(*args, **_):
             return b"review.py\x00" if "ls-tree" in args else b"same"
         with tempfile.TemporaryDirectory() as d, mock.patch.object(r, "sh", side_effect=fake):
             here = Path(d)
             (here / "review.py").write_bytes(b"same")
-            r.check_tool_is_main(False, here)
+            r.check_tool_is_trusted(False, here)
             (here / "json.py").write_bytes(b"x")
             with self.assertRaises(r.ReviewError):
-                r.check_tool_is_main(False, here)
+                r.check_tool_is_trusted(False, here)
             (here / "json.py").unlink()
             (here / "review.py").write_bytes(b"changed")
             with self.assertRaises(r.ReviewError):
-                r.check_tool_is_main(False, here)
+                r.check_tool_is_trusted(False, here)
 
 
 class Required(unittest.TestCase):
@@ -473,6 +473,62 @@ class Required(unittest.TestCase):
                 r, "ReviewApp", return_value=mock.Mock(login=BOT)), mock.patch.object(
                 r, "sh", return_value=RELEASE), self.assertRaisesRegex(r.ReviewError, "レビューしない"):
             r.run(args)
+
+
+class Sources(unittest.TestCase):
+    """道具の版と、ルールをどのブランチから読むか。"""
+
+    def test_tool_is_compared_with_develop(self):
+        def fake(*args, **_):
+            calls.append(args)
+            return b"review.py\x00" if "ls-tree" in args else b"same"
+        calls = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(r, "sh", side_effect=fake):
+            (Path(d) / "review.py").write_bytes(b"same")
+            r.check_tool_is_trusted(False, Path(d))
+        self.assertIn("origin/develop", calls[0])
+        self.assertIn("origin/develop:./review.py", calls[1])
+
+    def test_rules_are_read_from_the_base_branch(self):
+        def fake(*args, **_):
+            calls.append(args)
+            return b""
+        calls = []
+        pr = {"number": 1, "title": "t", "body": "", "base": {"ref": "staging"}, "head": {"sha": "h1"}}
+        with mock.patch.object(r, "sh", side_effect=fake), mock.patch.object(
+                r, "run_claude", return_value='{"summary": "ok", "findings": []}'):
+            r.review(mock.Mock(), pr, "sonnet", [], [], [], "boss", [], [])
+        shown = [a[2] for a in calls if a[:2] == ("git", "show")]
+        self.assertEqual(shown, [f"origin/staging:{f}" for f in r.C.RULE_FILES])
+
+
+class Notify(unittest.TestCase):
+    def test_approver_comment_is_reported_even_when_approval_is_not_required(self):
+        args = argparse.Namespace(pr=4, status=False, dry_run=None, allow_unmerged=True)
+        gh = mock.Mock()
+        gh.get.return_value = {"state": "open", "base": {"ref": "develop"}, "head": {"sha": "h1", "ref": "tool/x"},
+                               "user": {"login": r.C.DEV_LOGIN}, "commit": {"committer": {"date": T2}}}
+        gh.all.side_effect = lambda path: TOOL_FILES if "files" in path else [raw(model="opus", at=T3)] if "reviews" in path else []
+        gh.threads.return_value = [node(("owner", T1))]
+        original = r.load_custom
+
+        def optional():
+            original()
+            r.C.approval_required = lambda *args: False
+
+        with mock.patch.object(r, "GitHub", return_value=gh), mock.patch.object(
+                r, "ReviewApp", return_value=mock.Mock(login=BOT)), mock.patch.object(
+                r, "sh", return_value=RELEASE), mock.patch.object(
+                r, "C", r.C), mock.patch.object(r, "load_custom", side_effect=optional):
+            self.assertEqual(r.run(args), 0)
+        self.assertIn("未解決です", gh.comment.call_args[0][1])
+
+    def test_unreadable_approver_list_is_explained(self):
+        args = argparse.Namespace(pr=4, status=True, dry_run=None, allow_unmerged=True)
+        for text in (b"", "### 承認者の一覧\n".encode()):
+            with mock.patch.object(r, "GitHub"), mock.patch.object(r, "ReviewApp"), mock.patch.object(
+                    r, "sh", return_value=text), self.assertRaisesRegex(r.ReviewError, "承認者の一覧"):
+                r.run(args)
 
 
 class Claude(unittest.TestCase):
