@@ -1,7 +1,7 @@
 # FarmVerse ミドルウェア (InfluxDB + Grafana)。prod / stg で共通の定義を使い、差分は env ファイルで与える。
 # 設計: docs/2_ServerMigration/02_サーバー構築設計.md 4 章
 #
-#   docker compose --env-file /etc/farmverse/<env>.env -f /opt/farmverse/<env>/deploy/compose.yaml up -d
+#   docker compose --env-file /etc/farmverse/<env>.env -f /usr/local/lib/farmverse/stack/<env>/deploy/compose.yaml up -d  (install_stack.sh が配置する)
 #
 # コンテナは restart: unless-stopped なので、ホスト再起動時は dockerd が自動で起動する。
 name: farmverse-${FV_ENV:?FV_ENV is required}
@@ -50,7 +50,7 @@ services:
       INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-balcony}
       GRAFANA_INFLUX_TOKEN: ${GRAFANA_INFLUX_TOKEN:-}
       GRAFANA_HOST_INFLUX_TOKEN: ${GRAFANA_HOST_INFLUX_TOKEN:-}
-      # 未設定の環境 (stg) ではダミーの送信先になり、通知は飛ばない。prod は remote_deploy.sh が設定を必須にしている
+      # 未設定の環境 (stg) ではダミーの送信先になり、通知は飛ばない。prod は install_stack.sh が設定を必須にしている
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-https://hooks.slack.com/services/FARMVERSE/STG/disabled}
     volumes:
       - grafana-data:/var/lib/grafana

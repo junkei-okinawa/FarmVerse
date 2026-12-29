@@ -27,7 +27,7 @@ if find "/sys/bus/pci/devices/${pci}/" -name idVendor -exec grep -lx 303a {} + 2
   exit 1
 fi
 
-if [[ "${FORCE:-0}" != 1 ]] && ! journalctl -k --since -15min --no-pager -o cat | grep -qF "$SYMPTOM"; then
+if [[ "${FORCE:-0}" != 1 ]] && ! grep -qF "$SYMPTOM" <(journalctl -k --since -15min --no-pager -o cat); then
   echo "直近 15 分に BT の送信失敗 (-19) はありません。再接続しません"
   exit 0
 fi

@@ -26,11 +26,9 @@ if [[ "$ENV_NAME" == prod ]] && ! git -C "$REPO_ROOT" describe --exact-match --t
   exit 1
 fi
 DESCRIBE="$(git -C "$REPO_ROOT" describe --always --tags "$SHA")"
-RELEASE_DIR="/tmp/fv-release-${ENV_NAME}"
 
 echo "==> ${ENV_NAME} に ${DESCRIBE} (${SHA:0:10}) をデプロイします (host: ${FV_HOST})"
+# 展開と反映は、ThinkPad に root 所有で置いた farmverse-deploy が行う。
+# compose・Grafana・Telegraf の設定は反映されない (ThinkPad で install_stack.sh を実行する)
 git -C "$REPO_ROOT" archive --format=tar "$SHA" \
-  | ssh "${SSH_OPTS[@]}" "$FV_HOST" "rm -rf '${RELEASE_DIR}' && mkdir -p '${RELEASE_DIR}' && tar -x -C '${RELEASE_DIR}'"
-
-ssh "${SSH_OPTS[@]}" "$FV_HOST" \
-  "bash '${RELEASE_DIR}/deploy/host/remote_deploy.sh' '${ENV_NAME}' '${RELEASE_DIR}' '${DESCRIBE} ${SHA}'"
+  | ssh "${SSH_OPTS[@]}" "$FV_HOST" "sudo -n /usr/local/sbin/farmverse-deploy '${ENV_NAME}' '${DESCRIBE} ${SHA}'"

@@ -64,13 +64,11 @@ async def test_successful_data_fetch_and_write(monkeypatch): # Added monkeypatch
         assert kwargs['bucket'] == "test_bucket"
         assert kwargs['org'] == "test_org"
         # Detailed check of the Point data
-        point = kwargs['record']
-        assert point._name == "test_measurement"
-        assert point._tags['device_id'] == "XX:XX:XX:XX:XX:XX"
-        assert point._tags['friendly_name'] == "TestMeter"
-        assert point._fields['temperature'] == 25.5
-        assert point._fields['humidity'] == 60
-        assert point._fields['battery'] == 90
+        line = kwargs['record'].to_line_protocol()
+        assert line == (
+            "test_measurement,device_id=XX:XX:XX:XX:XX:XX,friendly_name=TestMeter "
+            "battery=90i,humidity=60i,temperature=25.5"
+        )
 
         mock_logger.info.assert_any_call("InfluxDB client initialized.")
         mock_logger.info.assert_any_call("Data written to InfluxDB for device XX:XX:XX:XX:XX:XX")
@@ -133,7 +131,8 @@ async def test_influxdb_write_failure(monkeypatch): # Added monkeypatch here
         patch('main.logger') as mock_logger:
 
         import main as reader_main_module
-        await reader_main_module.main()  # Changed: Call main function from the module
+        with pytest.raises(Exception, match="InfluxDB write error"):
+            await reader_main_module.main()
 
         mock_scan_once.assert_awaited_once()
         mock_write_api.write.assert_called_once() # Write was attempted

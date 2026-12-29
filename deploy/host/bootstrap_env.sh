@@ -49,7 +49,7 @@ fi
 
 step "env ファイル (${ENV_FILE}, ${SECRETS_FILE})"
 if [[ ! -f "$ENV_FILE" ]]; then
-  install -m 640 -o "$OPERATOR" -g "$SVC_USER" "${DEPLOY_DIR}/env/${ENV_NAME}.env.example" "$ENV_FILE"
+  install -m 640 -o root -g "$SVC_USER" "${DEPLOY_DIR}/env/${ENV_NAME}.env.example" "$ENV_FILE"
 else
   echo "既存の ${ENV_FILE} を使います"
 fi
@@ -57,12 +57,15 @@ if [[ ! -f "$SECRETS_FILE" ]]; then
   sed -e "s|^INFLUX_ADMIN_PASSWORD=.*|INFLUX_ADMIN_PASSWORD=$(rand 32)|" \
       -e "s|^INFLUX_ADMIN_TOKEN=.*|INFLUX_ADMIN_TOKEN=$(rand 64)|" \
       -e "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=$(rand 24)|" \
-      "${DEPLOY_DIR}/env/${ENV_NAME}.secrets.env.example" > "$SECRETS_FILE"
-  chown "$OPERATOR:$OPERATOR" "$SECRETS_FILE"
-  chmod 600 "$SECRETS_FILE"
+      "${DEPLOY_DIR}/env/${ENV_NAME}.secrets.env.example" | install -m 600 /dev/stdin "$SECRETS_FILE"
 else
   echo "既存の ${SECRETS_FILE} を使います"
 fi
+# env は root が読んで docker compose に渡すので、運用者が書き換えられない所有者にする (既存のファイルにも適用する)
+chown "root:$SVC_USER" "$ENV_FILE"
+chmod 640 "$ENV_FILE"
+chown root:root "$SECRETS_FILE"
+chmod 600 "$SECRETS_FILE"
 
 step "systemd ユニット"
 install -m 644 "${DEPLOY_DIR}/systemd/"farmverse-*@.{service,timer} /etc/systemd/system/
@@ -82,15 +85,16 @@ systemctl enable --now nightly-bluetooth-restart.timer
 
 step "運用コマンド (farmverse-ctl) と sudoers"
 install -m 755 "${SCRIPT_DIR}/farmverse-ctl" /usr/local/sbin/farmverse-ctl
+install -m 755 "${SCRIPT_DIR}/farmverse-deploy" /usr/local/sbin/farmverse-deploy
 SUDOERS_TMP="$(mktemp)"
 cat > "$SUDOERS_TMP" <<EOF
 # FarmVerse: deploy.sh がパスワードなしで実行できる操作 (bootstrap_env.sh が生成)
-${OPERATOR} ALL=(root) NOPASSWD: /usr/local/sbin/farmverse-ctl
-${OPERATOR} ALL=(fv-prod,fv-stg) NOPASSWD: ALL
+${OPERATOR} ALL=(root) NOPASSWD: /usr/local/sbin/farmverse-ctl, /usr/local/sbin/farmverse-deploy
 EOF
 visudo -cf "$SUDOERS_TMP" >/dev/null
 install -m 440 "$SUDOERS_TMP" /etc/sudoers.d/farmverse
 rm -f "$SUDOERS_TMP"
 
 echo
-echo "完了しました。Mac から deploy/deploy.sh ${ENV_NAME} でアプリをデプロイしてください。"
+echo "完了しました。続けて sudo bash deploy/host/install_stack.sh ${ENV_NAME} を実行し、"
+echo "そのあと開発ホストから deploy/deploy.sh ${ENV_NAME} でアプリをデプロイしてください。"

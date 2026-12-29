@@ -140,8 +140,8 @@ async def main():
     logger.debug("Environment Variables:")
     for key in ["INFLUXDB_TOKEN", "INFLUXDB_URL", "INFLUXDB_ORG", "INFLUXDB_BUCKET", "INFLUXDB_MEASUREMENT"]:
         logger.debug(f"{key}: {os.getenv(key)}")
-    if not token or not url or not org or not bucket or not mem:
-        logger.error("INFLUXDB_TOKEN, INFLUXDB_URL, INFLUXDB_ORG, INFLUXDB_BUCKET, and INFLUXDB_MEASUREMENT must be set in the environment variables.")
+    if not token or not url or not org or not bucket or not mem or not device_id:
+        logger.error("INFLUXDB_TOKEN, INFLUXDB_URL, INFLUXDB_ORG, INFLUXDB_BUCKET, INFLUXDB_MEASUREMENT, and DEVICE_ID must be set in the environment variables.")
         raise EnvironmentError("Missing InfluxDB environment variables.")
 
     client = InfluxDBClient(url=url, token=token)
@@ -183,6 +183,8 @@ async def main():
             logger.info(f"Data written to InfluxDB for device {sensors[address].address}")
         except Exception as e:
             logger.error(f"Error writing to InfluxDB: {e}")
+            # 非ゼロで終了して、ユニットを failed にする
+            raise
 
 if __name__ == "__main__":
     load_dotenv()

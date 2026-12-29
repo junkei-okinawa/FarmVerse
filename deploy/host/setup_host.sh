@@ -18,7 +18,9 @@ DEPLOY_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 FILES_DIR="${SCRIPT_DIR}/files"
 OPERATOR="${SUDO_USER:-junkei}"
 HOSTNAME_NEW="farmverse-srv"
-LAN_CIDR="192.168.0.0/24"
+LAN_CIDR="${LAN_CIDR:-192.168.0.0/24}"
+# 誤った値で ufw を有効にすると SSH で締め出されるため、形式を確かめてから進める
+[[ "$LAN_CIDR" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ ]] || { echo "LAN_CIDR の形式が不正です: ${LAN_CIDR}" >&2; exit 2; }
 ENVS=(prod stg)
 
 step() { echo; echo "==> $*"; }
@@ -33,7 +35,7 @@ fi
 step "パッケージのインストール"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y docker.io docker-compose-v2 just curl jq powertop nut
+apt-get install -y docker.io docker-compose-v2 just curl jq powertop rsync
 if ! command -v uv >/dev/null; then
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
 fi
@@ -49,7 +51,11 @@ for env in "${ENVS[@]}"; do
   install -d -m 755 -o "fv-${env}" -g "fv-${env}" "/opt/farmverse/${env}"
   install -d -m 750 -o "fv-${env}" -g "fv-${env}" "/srv/farmverse/${env}"
 done
-usermod -aG docker,dialout "${OPERATOR}"
+usermod -aG dialout "${OPERATOR}"
+# docker グループは root と同じ権限になるので、運用者を入れない (docs/SECURITY.md T4)
+if id -nG "${OPERATOR}" | grep -qw docker; then
+  gpasswd -d "${OPERATOR}" docker
+fi
 
 step "ヘッドレス化・不要サービスの停止"
 systemctl set-default multi-user.target
@@ -62,7 +68,6 @@ done
 systemctl disable lxd-installer.socket multipathd.socket iscsid.socket 2>/dev/null || true
 
 step "設定ファイルの配置"
-install -m 644 "${FILES_DIR}/etc/tlp.d/50-farmverse.conf" /etc/tlp.d/
 install -m 644 -D "${FILES_DIR}/etc/systemd/journald.conf.d/farmverse.conf" /etc/systemd/journald.conf.d/farmverse.conf
 install -m 644 "${FILES_DIR}/etc/ssh/sshd_config.d/10-farmverse.conf" /etc/ssh/sshd_config.d/
 install -m 644 "${FILES_DIR}/etc/apt/apt.conf.d/52farmverse-unattended" /etc/apt/apt.conf.d/
@@ -77,8 +82,7 @@ sed -i -E 's/^CriticalPowerAction=.*/CriticalPowerAction=PowerOff/' /etc/UPower/
 sed -i -E 's/^PercentageCritical=.*/PercentageCritical=10.0/' /etc/UPower/UPower.conf
 sed -i -E 's/^PercentageAction=.*/PercentageAction=5.0/' /etc/UPower/UPower.conf
 
-step "反映 (TLP / udev / journald / sshd / grub)"
-tlp start
+step "反映 (udev / journald / sshd / grub)"
 udevadm control --reload-rules
 udevadm trigger --subsystem-match=tty
 udevadm trigger --action=add --subsystem-match=usb --attr-match=idVendor=303a
@@ -86,9 +90,6 @@ systemctl restart systemd-journald
 sshd -t
 systemctl try-reload-or-restart ssh.service
 update-grub
-
-step "ポタ電 (River 3 Plus) の監視"
-bash "${SCRIPT_DIR}/setup_power_station.sh"
 
 step "ファイアウォール (LAN からのみ許可)"
 for port in 22 3000 8000 13000 18000; do

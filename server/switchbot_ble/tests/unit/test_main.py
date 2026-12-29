@@ -14,7 +14,8 @@ def mock_env_vars(monkeypatch):
         "INFLUXDB_URL": "http://localhost:8086",
         "INFLUXDB_ORG": "test_org",
         "INFLUXDB_BUCKET": "test_bucket",
-        "INFLUXDB_MEASUREMENT": "test_measurement"
+        "INFLUXDB_MEASUREMENT": "test_measurement",
+        "DEVICE_ID": "test_address"
     }
     for k, v in env_vars.items():
         monkeypatch.setenv(k, v)
@@ -40,10 +41,6 @@ async def test_environment_variables_present(mock_env_vars, mock_switchbot_devic
     with patch('main._scan_switchbot_devices_once', new=AsyncMock(return_value=mock_switchbot_devices)), \
          patch('main.InfluxDBClient'):
         import main
-        # 環境変数が正しく設定されていることをデバッグ
-        print("Environment Variables:")
-        for key, _ in mock_env_vars.items():
-            print(f"{key}: {os.getenv(key)}")
         try:
             await main.main() # main関数を呼び出し
         except OSError: # EnvironmentError は OSError として扱われる
@@ -191,3 +188,23 @@ async def test_scan_attempt_cleans_up_scanner_when_sleep_is_cancelled():
             await main._scan_switchbot_devices_once(scan_timeout=1)
 
     assert stop_called.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_device_id_missing(mock_env_vars, monkeypatch):
+    """DEVICE_ID がないと、何も書かずに正常終了せず、失敗する"""
+    monkeypatch.delenv("DEVICE_ID")
+    with pytest.raises(OSError):
+        import main
+        await main.main()
+
+
+@pytest.mark.asyncio
+async def test_write_failure_is_raised(mock_env_vars, mock_switchbot_devices):
+    """書き込みに失敗したら例外を出す (ユニットを failed にする)"""
+    with patch('main._scan_switchbot_devices_once', new=AsyncMock(return_value=mock_switchbot_devices)), \
+         patch('main.InfluxDBClient') as client:
+        client.return_value.write_api.return_value.write.side_effect = RuntimeError("unauthorized")
+        import main
+        with pytest.raises(RuntimeError):
+            await main.main()
