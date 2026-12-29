@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# 内蔵 Bluetooth の USB (xHCI) コントローラーが落ちたときに再接続して復旧する (/usr/local/sbin/farmverse-bt-recover)。
+#
+# 2026-11-21 に xhci_hcd 0000:04:00.4 で "Host System Error" が起き、配下の内蔵 BT (Intel AC9260) が
+# 「hci0: sending frame failed (-19)」で通信できなくなった (BlueZ の再起動では直らない)。
+# farmverse-switchbot@.service が失敗したとき (OnFailure) に root で実行される。
+#
+#   FORCE=1 farmverse-bt-recover   # カーネルログの確認を飛ばして再接続する
+set -euo pipefail
+
+HCI=/sys/class/bluetooth/hci0
+SYMPTOM='hci0: sending frame failed (-19)'
+
+if [[ ! -e "$HCI" ]]; then
+  echo "hci0 がありません" >&2
+  exit 1
+fi
+
+# hci0 の USB デバイスから、親の PCI xHCI コントローラーを特定する
+dev="$(readlink -f "$HCI/device")"
+pci="$(grep -oE '0000:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9a-f]' <<< "$dev" | tail -1)"
+[[ -n "$pci" ]] || { echo "hci0 の PCI コントローラーを特定できません (${dev})" >&2; exit 1; }
+
+# 安全確認: ESP-NOW 受信ドングル (Espressif 303a) がつながっているコントローラーは再接続しない
+if find "/sys/bus/pci/devices/${pci}/" -name idVendor -exec grep -lx 303a {} + 2>/dev/null | grep -q .; then
+  echo "${pci} に Espressif デバイス (受信ドングル) がつながっているため中止します" >&2
+  exit 1
+fi
+
+if [[ "${FORCE:-0}" != 1 ]] && ! journalctl -k --since -15min --no-pager -o cat | grep -qF "$SYMPTOM"; then
+  echo "直近 15 分に BT の送信失敗 (-19) はありません。再接続しません"
+  exit 0
+fi
+
+echo "内蔵 BT のコントローラー ${pci} を再接続します"
+echo "$pci" > /sys/bus/pci/drivers/xhci_hcd/unbind
+sleep 2
+echo "$pci" > /sys/bus/pci/drivers/xhci_hcd/bind
+sleep 5
+systemctl restart bluetooth.service
+sleep 2
+echo "完了: $(busctl get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 Powered 2>&1)"

@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""EcoFlow River 3 Plus の電力値を USB シリアルで読み、Telegraf に送る (/usr/local/lib/farmverse/farmverse-river3)。
+
+River 3 Plus を USB-B で ThinkPad につなぐと、HID (UPS) と CDC-ACM (シリアル) の 2 つの口が出る。
+残量 (%) は HID 側にあり NUT が読む。ソーラー入力などの電力値はシリアル側にしかないので、ここで読む。
+
+プロトコルは greyltc/r3pcomms (MIT, https://github.com/greyltc/r3pcomms, a8815853) の解析結果を、
+読み取りに必要な部分だけ標準ライブラリで書き直したもの。送るのは r3pcomms と同じ固定の読み取り要求だけで、
+River の設定を変える命令は送らない。
+
+出力: InfluxDB line protocol を UDP で Telegraf (inputs.socket_listener) に送る。
+  power_station,model=river3plus solar_in_w=42.7,ac_in_w=0,ac_out_w=10.2,...
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import select
+import socket
+import struct
+import sys
+import termios
+import time
+import tty
+
+logger = logging.getLogger("farmverse-river3")
+
+# r3pcomms の ser_get() が送る読み取り要求 (シーケンス番号の 4 バイトは送信時に埋める)
+QUERY_METRICS = "de2d00000000ffff220201016602"
+START = 0x03AA
+OVERHEAD_LEN = 14
+HEADER_LEN = 4
+BASE_LEN = 20
+OBFUSCATION_OFFSET = 18
+METRICS_OFFSET = 22
+
+# セグメント番号 -> (フィールド名, 符号)。電力は float32 で、負荷側は負の値で届く
+POWER_SEGMENTS = {
+    7: ("total_out_w", 1),
+    8: ("total_in_w", 1),
+    9: ("ac_in_w", 1),
+    12: ("solar_in_w", 1),
+    14: ("ac_out_w", -1),
+    16: ("dc_out_w", -1),
+    17: ("usba_out_w", -1),
+    18: ("usbc_out_w", -1),
+}
+NOT_CHARGING = bytes.fromhex("3317")
+
+
+def crc16_arc(data: bytes) -> int:
+    crc = 0
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
+def build_request(msg_hex: str, seq: int) -> bytes:
+    body = bytes.fromhex(msg_hex)
+    body = body[:2] + struct.pack("<I", seq) + body[6:]
+    head = struct.pack("<HH", START, len(body) - OVERHEAD_LEN) + body
+    return head + struct.pack("<H", crc16_arc(head))
+
+
+def deobfuscate(frame: bytes) -> bytes:
+    """応答の 18 バイト目以降は、応答ヘッダーのシーケンス番号の下位 8 ビットで XOR されている。"""
+    seq = struct.unpack_from("<I", frame, 6)[0] & 0xFF
+    return frame[:OBFUSCATION_OFFSET] + bytes(b ^ seq for b in frame[OBFUSCATION_OFFSET:])
+
+
+def parse_metrics(payload: bytes) -> dict[str, float | int]:
+    """メトリクス応答 (ヘッダー + 本体、CRC 除く) を line protocol 用のフィールドに変換する。"""
+    data = deobfuscate(payload)[METRICS_OFFSET:]
+    fields: dict[str, float | int] = {}
+    offset = 0
+    while offset + 3 <= len(data):
+        seg_type, seg_len = struct.unpack_from("<HB", data, offset)
+        seg = data[offset + 3 : offset + 3 + seg_len]
+        offset += 3 + seg_len
+        if len(seg) != seg_len:
+            break
+        if seg_type in POWER_SEGMENTS and seg_len == 4:
+            name, sign = POWER_SEGMENTS[seg_type]
+            # + 0.0 で -0.0 を 0.0 にそろえる
+            fields[name] = round(struct.unpack("<f", seg)[0] * sign, 2) + 0.0
+        elif seg_type == 4 and seg_len == 4:
+            # 4 つの温度のうち 2 番目が電池 (r3pcomms の解析)
+            temps = struct.unpack("<BBBB", seg)
+            fields["battery_temp_c"] = temps[1]
+            fields["max_temp_c"] = max(temps)
+        elif seg_type == 23 and seg_len == 4:
+            # 満充電までの残り分。充電していないときは 0x3317 が入る
+            if seg[:2] != NOT_CHARGING:
+                fields["charge_remaining_min"] = struct.unpack("<HH", seg)[0]
+        elif seg_type == 3 and seg_len == 4:
+            fields["design_capacity_mah"] = struct.unpack("<I", seg)[0]
+    return fields
+
+
+def to_line_protocol(fields: dict[str, float | int], model: str) -> str:
+    parts = []
+    for key, value in sorted(fields.items()):
+        parts.append(f"{key}={value}i" if isinstance(value, int) else f"{key}={float(value)}")
+    return f"power_station,model={model} {','.join(parts)}"
+
+
+class River3Serial:
+    def __init__(self, device: str, timeout: float = 2.0) -> None:
+        self.device = device
+        self.timeout = timeout
+        self.fd: int | None = None
+        self.seq = 0
+
+    def open(self) -> None:
+        self.fd = os.open(self.device, os.O_RDWR | os.O_NOCTTY)
+        tty.setraw(self.fd)
+        attrs = termios.tcgetattr(self.fd)
+        attrs[4] = attrs[5] = termios.B115200
+        termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
+        termios.tcflush(self.fd, termios.TCIOFLUSH)
+        self.seq = 0
+
+    def close(self) -> None:
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+    def _read_exact(self, n: int) -> bytes:
+        assert self.fd is not None
+        buf = b""
+        deadline = time.monotonic() + self.timeout
+        while len(buf) < n:
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([self.fd], [], [], left)[0]:
+                raise TimeoutError(f"River 3 Plus から応答がない ({len(buf)}/{n} bytes)")
+            chunk = os.read(self.fd, n - len(buf))
+            if not chunk:
+                raise ConnectionError("シリアルが切断された")
+            buf += chunk
+        return buf
+
+    def query_metrics(self) -> dict[str, float | int]:
+        assert self.fd is not None
+        os.write(self.fd, build_request(QUERY_METRICS, self.seq))
+        self.seq = (self.seq + 1) & 0xFFFFFFFF
+        header = self._read_exact(HEADER_LEN)
+        start, var_len = struct.unpack("<HH", header)
+        if start != START:
+            termios.tcflush(self.fd, termios.TCIFLUSH)
+            raise ValueError(f"想定外の先頭バイト: {header.hex()}")
+        rest = self._read_exact(BASE_LEN + var_len - HEADER_LEN)
+        frame = header + rest
+        if crc16_arc(frame) != 0:
+            raise ValueError("CRC 不一致")
+        return parse_metrics(frame[:-2])
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--device", default="/dev/farmverse-river3")
+    p.add_argument("--udp", default="127.0.0.1:8094", help="Telegraf socket_listener (host:port)")
+    p.add_argument("--interval", type=float, default=30.0)
+    p.add_argument("--model", default="river3plus")
+    p.add_argument("--once", action="store_true", help="1 回読んで line protocol を標準出力に出して終わる")
+    args = p.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    host, port = args.udp.rsplit(":", 1)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    river = River3Serial(args.device)
+    failures = 0
+    while True:
+        started = time.monotonic()
+        try:
+            if river.fd is None:
+                river.open()
+                logger.info("%s を開いた", args.device)
+            line = to_line_protocol(river.query_metrics(), args.model)
+            if args.once:
+                print(line)
+                return 0
+            sock.sendto((line + "\n").encode(), (host, int(port)))
+            if failures:
+                logger.info("読み取りが回復した (%d 回失敗後)", failures)
+            failures = 0
+        except (OSError, ValueError, TimeoutError, ConnectionError) as e:
+            failures += 1
+            # 抜けたときに毎回ログを出し続けないよう、1 回目と 10 回ごとだけ記録する
+            if failures == 1 or failures % 10 == 0:
+                logger.warning("読み取り失敗 (%d 回目): %s", failures, e)
+            river.close()
+            if args.once:
+                return 1
+        time.sleep(max(0.0, args.interval - (time.monotonic() - started)))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

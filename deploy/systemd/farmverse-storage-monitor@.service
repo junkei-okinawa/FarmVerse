@@ -1,0 +1,18 @@
+# ホストのストレージ使用量を InfluxDB に書き込む (server/sensor_data_reciver/monitoring)。%i = prod / stg
+[Unit]
+Description=FarmVerse host storage monitor (%i)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=fv-%i
+Group=fv-%i
+EnvironmentFile=/etc/farmverse/%i.env
+WorkingDirectory=/opt/farmverse/%i/server/sensor_data_reciver
+ExecStart=/opt/farmverse/%i/server/sensor_data_reciver/.venv/bin/python monitoring/host_storage_monitor.py
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

@@ -1,0 +1,19 @@
+# cfg.toml.template → cfg.toml にコピーして使用 (cfg.toml は .gitignore 済み)
+[espnow-test-sender]
+
+# 送信間隔 (秒)。検証用に短めにする
+interval_s = 30
+
+# ESP-NOW 送信先 MAC アドレス (usb_cdc_receiver ドングルの WiFi STA MAC)
+#   stg (検証用) ドングル: 24:EC:4A:CA:5E:BC
+#   prod (本番) ドングル : 24:EC:4A:CA:91:44  ← 本番 DB に書き込まれるので通常は使わない
+receiver_mac = "24:EC:4A:CA:5E:BC"
+
+# ESP-NOW チャンネル番号
+#   0   : 現在の STA チャンネル (AP 未接続の ESP32 は通常 1)
+#   1-13: 固定。ドングル起動ログ "WiFiチャンネル: Primary: N" と合わせる
+wifi_channel = 1
+
+# 送信する擬似温度の基準値 (℃)。実際の値は base_temp_c + (連番 % 10) * 0.1 で変化させ、
+# Grafana 上で検証データと分かるようにする
+base_temp_c = 20.0
