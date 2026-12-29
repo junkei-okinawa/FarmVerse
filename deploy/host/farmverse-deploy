@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# アプリのデプロイ (/usr/local/sbin/farmverse-deploy)。deploy.sh が SSH 越しに呼ぶ。
+# sudoers で運用者にパスワードなしの実行を許可するため、できることを限る。
+#   - 標準入力の tar (git archive) は、root ではなく fv-<env> が展開する
+#   - root が読むのは、root 所有の compose の定義と env だけ
+#
+#   git archive --format=tar <sha> | sudo farmverse-deploy <prod|stg> <revision>
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+usage() { echo "usage: farmverse-deploy <prod|stg> <revision>  (標準入力に tar)" >&2; exit 2; }
+[[ $# -eq 2 ]] || usage
+ENV_NAME="$1"
+REVISION="$2"
+case "$ENV_NAME" in prod|stg) ;; *) usage ;; esac
+[[ "$REVISION" =~ ^[A-Za-z0-9._/+\ -]+$ ]] || usage
+
+SVC_USER="fv-${ENV_NAME}"
+SVC_HOME="/var/lib/${SVC_USER}"
+APP_DIR="/opt/farmverse/${ENV_NAME}"
+COMPOSE_FILE_PATH="/usr/local/lib/farmverse/stack/${ENV_NAME}/deploy/compose.yaml"
+ENV_FILE="/etc/farmverse/${ENV_NAME}.env"
+SECRETS_FILE="/etc/farmverse/${ENV_NAME}.secrets.env"
+
+step() { echo; echo "==> $*"; }
+as_svc() { runuser -u "$SVC_USER" -- env -i HOME="$SVC_HOME" PATH="$PATH" "$@"; }
+
+for f in "$ENV_FILE" "$SECRETS_FILE" "$COMPOSE_FILE_PATH"; do
+  [[ -f "$f" ]] || { echo "${f} がありません。先に bootstrap_env.sh と install_stack.sh を実行してください" >&2; exit 1; }
+done
+cd /
+
+step "コードを ${APP_DIR} に配置 (${REVISION})"
+# 展開が途中で失敗した場合や、中身が足りない場合は、APP_DIR に触らない
+as_svc bash -c '
+  set -euo pipefail
+  staging="$(mktemp -d "$HOME/release.XXXXXX")"
+  trap "rm -rf \"$staging\"" EXIT
+  tar -x -C "$staging"
+  [[ -f "$staging/server/sensor_data_reciver/uv.lock" ]] || { echo "受け取った内容が足りません" >&2; exit 1; }
+  rsync -a --delete --exclude .venv/ --exclude __pycache__/ "$staging"/ "$1"/
+  printf "%s\n" "$2" > "$1/REVISION"
+' farmverse-deploy "$APP_DIR" "$REVISION"
+
+step "Python 依存関係 (uv sync --frozen)"
+for app in sensor_data_reciver image_viewer switchbot_ble; do
+  as_svc uv sync --quiet --frozen --no-dev --project "${APP_DIR}/server/${app}"
+done
+
+step "コンテナを確認 (設定は変えない)"
+docker compose --env-file "$ENV_FILE" --env-file "$SECRETS_FILE" -f "$COMPOSE_FILE_PATH" up -d --wait
+
+step "サービスを起動 / 再起動"
+farmverse-ctl enable "$ENV_NAME"
+farmverse-ctl restart "$ENV_NAME"
+# switchbot は有効化されている環境だけ再起動する (BLE アダプタを prod と共有するため、stg は既定で無効)
+if systemctl is-enabled --quiet "farmverse-switchbot@${ENV_NAME}.timer" 2>/dev/null; then
+  farmverse-ctl restart "$ENV_NAME" switchbot
+fi
+
+step "状態"
+systemctl --no-pager --no-legend list-units "farmverse-*@${ENV_NAME}.*"
+echo
+echo "デプロイ完了: ${ENV_NAME} = ${REVISION}"

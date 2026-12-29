@@ -84,7 +84,12 @@ def main() -> int:
     load_dotenv(BASE_DIR / ".env")
 
     mount = os.environ.get("STORAGE_MONITOR_MOUNT", "/")
-    images_dir = Path(os.environ.get("STORAGE_MONITOR_IMAGES_DIR", BASE_DIR / "images"))
+    # 受信アプリと同じ FV_IMAGE_DIR を既定にする (STORAGE_MONITOR_IMAGES_DIR が最優先)
+    images_dir = Path(
+        os.environ.get("STORAGE_MONITOR_IMAGES_DIR")
+        or os.environ.get("FV_IMAGE_DIR")
+        or BASE_DIR / "images"
+    )
 
     try:
         fields = collect(mount, images_dir, Path.home())

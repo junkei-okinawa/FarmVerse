@@ -104,3 +104,35 @@ def test_systemd_units_are_wired_together() -> None:
     assert "Type=oneshot" in service
     assert "network-online.target" in service
     assert "monitoring/host_storage_monitor.py" in service
+
+
+def _run_main_and_capture_images_dir(monkeypatch) -> Path:
+    captured: dict[str, Path] = {}
+
+    def fake_collect(_mount, images_dir, _home):
+        captured["images_dir"] = images_dir
+        return {}
+
+    monkeypatch.setattr(m, "load_dotenv", lambda *_a, **_k: False)
+    monkeypatch.setattr(m, "collect", fake_collect)
+    monkeypatch.setattr(m, "write", lambda *_a, **_k: None)
+    assert m.main() == 0
+    return captured["images_dir"]
+
+
+def test_main_images_dir_follows_fv_image_dir(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("STORAGE_MONITOR_IMAGES_DIR", raising=False)
+    monkeypatch.setenv("FV_IMAGE_DIR", str(tmp_path / "images"))
+    assert _run_main_and_capture_images_dir(monkeypatch) == tmp_path / "images"
+
+
+def test_main_storage_monitor_images_dir_takes_precedence(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("STORAGE_MONITOR_IMAGES_DIR", str(tmp_path / "explicit"))
+    monkeypatch.setenv("FV_IMAGE_DIR", str(tmp_path / "images"))
+    assert _run_main_and_capture_images_dir(monkeypatch) == tmp_path / "explicit"
+
+
+def test_main_images_dir_default(monkeypatch) -> None:
+    monkeypatch.delenv("STORAGE_MONITOR_IMAGES_DIR", raising=False)
+    monkeypatch.delenv("FV_IMAGE_DIR", raising=False)
+    assert _run_main_and_capture_images_dir(monkeypatch) == m.BASE_DIR / "images"

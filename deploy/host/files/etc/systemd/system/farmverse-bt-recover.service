@@ -1,0 +1,9 @@
+[Unit]
+Description=FarmVerse: recover built-in Bluetooth when its xHCI controller fails
+# 失敗が続く場合に再接続を繰り返さない (1 時間に 3 回まで)
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/farmverse-bt-recover
