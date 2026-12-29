@@ -31,7 +31,7 @@ flowchart TB
                 CC["fvdev ユーザー<br/>Claude Code"]
                 HE["junkei ユーザー<br/>Hermes"]
             end
-                subgraph HP["home-power が扱う"]
+            subgraph HP["home-power が扱う"]
                 PL["ポタ電・スマートプラグ"]
             end
             ETC["一般の家電"]
