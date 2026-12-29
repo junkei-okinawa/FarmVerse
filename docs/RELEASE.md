@@ -39,6 +39,7 @@ gitGraph LR:
 - `develop`・`staging`・`main` に直接 push しない。force push と削除もしない
 - `develop` → `staging` → `main` の PR はマージコミットで入れる (squash や rebase にすると履歴がずれ、次の PR で同じ変更がまた衝突する)
 - 順番を飛ばさない。`main` に入れてよいのは `staging` と `hotfix/*` だけ
+- PR のレビューは、[tools/pr-review](../tools/pr-review/README.md) で別のセッションの Claude にさせる。
 
 ### stg と本番は同じ ThinkPad に載っている
 

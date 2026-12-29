@@ -36,3 +36,6 @@ uv.lock                         @junkei-okinawa
 package.json                    @junkei-okinawa
 package-lock.json               @junkei-okinawa
 idf_component.yml               @junkei-okinawa
+
+# PR をレビューする道具 (develop にある版が動くので、変更は承認が必須)
+/tools/pr-review/           @junkei-okinawa
