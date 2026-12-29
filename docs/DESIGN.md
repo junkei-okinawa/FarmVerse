@@ -94,7 +94,7 @@ issue に着手したら、コードを書く前に issue のコメントに書�
 ## 3. 事例: 2026-12-26 のプラグ障害
 
 原理の多くは、この障害から来ている。スマートプラグを操作できずにポタ電が空になり、同じ ThinkPad に載る FarmVerse も約 2 時間止まった。
-時系列と電源側の対応は [home-power](https://github.com/junkei-okinawa/home-power) にある ([移し先の issue](https://github.com/junkei-okinawa/home-power/issues/3))。ここには、FarmVerse にも当てはまる教訓だけを残す。
+時系列と電源側の対応は [home-power の障害の記録](https://github.com/junkei-okinawa/home-power/blob/main/docs/incidents/2026-12-26-plug-outage.md) にある。ここには、FarmVerse にも当てはまる教訓だけを残す。
 
 | 要因 | 学んだ原理 | 対応 |
 |---|---|---|
