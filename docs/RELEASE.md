@@ -44,7 +44,7 @@ gitGraph LR:
 
 アプリ・データベース・ドングルは stg と prod で分かれているが、次のものは 1 つしかない。**staging で試しただけでも本番に影響する。**
 
-- 電源 (ポタ電、プラグ、充電の制御)
+- 電源 (ポタ電、プラグ、充電の制御。扱うのは [home-power](https://github.com/junkei-okinawa/home-power))
 - ホストの設定 (SSH、ファイアウォール、udev、OS の更新、ネットワーク)
 - CPU・メモリ・ディスク
 
