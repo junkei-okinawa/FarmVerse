@@ -394,7 +394,7 @@ class Unmerged(unittest.TestCase):
 
 
 class Custom(unittest.TestCase):
-    def test_not_loaded_when_different_from_main(self):
+    def test_not_loaded_when_different_from_trusted(self):
         args = argparse.Namespace(pr=4, status=False, dry_run=None, allow_unmerged=False)
         with mock.patch.object(r, "sh", return_value=b"o/r"), mock.patch.object(
                 r, "check_tool_is_trusted", side_effect=r.ReviewError("違う")), mock.patch.object(
