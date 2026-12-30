@@ -142,13 +142,39 @@ def test_secret_added_while_merging_is_found(repo):
     assert_found(scan(repo, "commits", f"{base}..HEAD"))
 
 
+def test_value_only_change_under_existing_key_stops_the_push(repo, tmp_path):
+    """項目名の行は変えず、`#[default("")]` の値だけを書き換えた場合。"""
+    remote = tmp_path / "remote.git"
+    git(tmp_path, "init", "-q", "--bare", str(remote))
+    git(repo, "remote", "add", "origin", str(remote))
+    git(repo, "config", "core.hooksPath", ".githooks")
+    commit(repo, "config.rs", '#[default("")]\n    wifi_password: &\'static str,\n')
+    git(repo, "push", "-q", "origin", "main")
+    base = git(repo, "rev-parse", "HEAD")
+    commit(repo, "config.rs", f'#[default("{FAKE}")]\n    wifi_password: &\'static str,\n')
+    r = sh(repo, "git", "push", "origin", "main")
+    assert r.returncode != 0
+    assert "farmverse-rust-default-secret" in r.stdout
+    assert FAKE not in r.stdout + r.stderr
+    # あとのコミットで消しても、途中の版を見つける
+    commit(repo, "config.rs", '#[default("")]\n    wifi_password: &\'static str,\n')
+    assert_found(scan(repo, "commits", f"{base}..HEAD"))
+
+
+def test_non_ascii_file_name(repo):
+    base = git(repo, "rev-parse", "HEAD")
+    commit(repo, "設定 メモ.toml", WIFI)
+    assert_found(scan(repo, "commits", f"{base}..HEAD"))
+
+
 def test_bad_range_fails(repo):
     assert scan(repo, "commits", "no-such-rev..HEAD").returncode == 2
 
 
 def test_broken_config_is_not_success(repo):
     (repo / ".gitleaks.toml").write_text("[[[")
-    assert scan(repo, "commits", "HEAD").returncode != 0
+    assert scan(repo, "commits", "HEAD").returncode == 2
+    assert scan(repo, "tree").returncode == 2
 
 
 def test_tampered_download_fails(repo, tmp_path):

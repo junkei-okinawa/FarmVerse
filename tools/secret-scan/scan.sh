@@ -2,7 +2,7 @@
 # 秘密情報の検査 (SECURITY.md T5)。pre-push フックと CI が使う。
 #
 #   tools/secret-scan/scan.sh tree              # 作業ツリーの、Git が管理するファイル
-#   tools/secret-scan/scan.sh commits <rev>...  # コミットの差分 (例: commits origin/develop..HEAD)
+#   tools/secret-scan/scan.sh commits <rev>...  # 各コミットで変わったファイルの全文 (例: commits origin/develop..HEAD)
 #
 # 終了コード: 0 = 該当なし、1 = 該当あり、2 = 検査を実行できない (成功にしない)
 # 見つけた値は出力しない (--redact)。
@@ -42,14 +42,16 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 tar -xzf "$ARCHIVE" -C "$WORK" gitleaks || fail "gitleaks を展開できません"
 
-OPTS=(--config "$ROOT/.gitleaks.toml" --redact=100 --no-banner --verbose --exit-code 1 --ignore-gitleaks-allow)
+# gitleaks は実行の失敗でも 1 を返すので、「該当あり」は別の値にする
+FOUND=10
+OPTS=(--config "$ROOT/.gitleaks.toml" --redact=100 --no-banner --verbose --exit-code "$FOUND" --ignore-gitleaks-allow)
 
 run() {
   local status=0
   "$WORK/gitleaks" "$@" "${OPTS[@]}" || status=$?
   case "$status" in
     0) ;;
-    1) echo "secret-scan: 秘密情報らしい文字列があります (上の File と Line を確認。tools/secret-scan/README.md)" >&2; exit 1 ;;
+    "$FOUND") echo "secret-scan: 秘密情報らしい文字列があります (上の File と Line を確認。tools/secret-scan/README.md)" >&2; exit 1 ;;
     *) fail "検査に失敗しました (gitleaks の終了コード $status)" ;;
   esac
 }
@@ -68,10 +70,29 @@ case "${1:-}" in
   commits)
     shift
     [[ $# -gt 0 ]] || fail "調べる範囲を指定してください"
-    # gitleaks は git log の失敗を成功にすることがあるので、範囲を先に確かめる
+    # 範囲を先に確かめる (失敗を「該当なし」にしない)
     git -C "$ROOT" rev-list "$@" >/dev/null || fail "調べる範囲が不正です: $*"
-    # マージコミットで入った内容 (競合の解決など) も、1 つ目の親との差分として調べる
-    run git "$ROOT" --log-opts="--diff-merges=first-parent $*"
+    # 差分の行だけでは、項目名と値が別の行にある形を見逃すので、変わったファイルの全文を調べる。
+    # マージコミットで入った内容は、1 つ目の親との差分で拾う
+    git -C "$ROOT" log --format= --raw -z --no-abbrev --no-renames --root --diff-merges=first-parent "$@" -- >"$WORK/changes" \
+      || fail "変更の一覧を作れません: $*"
+    mkdir "$WORK/layers"
+    while IFS= read -r -d '' meta; do
+      IFS= read -r -d '' path || fail "変更の一覧を読めません"
+      read -r _old_mode mode _old_blob blob _status <<<"${meta##*:}"
+      case "$mode" in 100*|120000) ;; *) continue ;; esac # 削除とサブモジュール
+      # 同じパスの別の版は、別の層に置く (パスを条件にした規則と許可が、そのまま効く)
+      n=0
+      until [[ ! -e "$WORK/layers/$n/$path" ]] && mkdir -p "$(dirname "$WORK/layers/$n/$path")" 2>/dev/null; do
+        n=$((n + 1))
+      done
+      git -C "$ROOT" cat-file blob "$blob" >"$WORK/layers/$n/$path" || fail "ファイルを取り出せません: $path"
+    done <"$WORK/changes"
+    for layer in "$WORK/layers"/*; do
+      [[ -d "$layer" ]] || continue # 変わったファイルがない
+      cd "$layer"
+      run dir .
+    done
     ;;
   *) fail "usage: scan.sh tree | commits <rev>..." ;;
 esac

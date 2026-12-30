@@ -17,6 +17,8 @@ tools/secret-scan/scan.sh tree
 tools/secret-scan/scan.sh commits origin/develop..HEAD
 ```
 
+`commits` は、差分の行だけでなく、各コミットで変わったファイルの全文を調べる (項目名と値が別の行にある形のため)。そのため、触ったファイルに前からある該当も表示される。
+
 ## 引っかかったとき
 
 - **本物の秘密情報:** push しない。push 済みなら、**まず無効にして再発行する** (SECURITY.md §4)
