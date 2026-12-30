@@ -132,7 +132,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
    docker run -d -p 8086:8086 \
      -e DOCKER_INFLUXDB_INIT_MODE=setup \
      -e DOCKER_INFLUXDB_INIT_USERNAME=admin \
-     -e DOCKER_INFLUXDB_INIT_PASSWORD=password \
+     -e DOCKER_INFLUXDB_INIT_PASSWORD=your_password \
      -e DOCKER_INFLUXDB_INIT_ORG=farmverse \
      -e DOCKER_INFLUXDB_INIT_BUCKET=sensor_data \
      influxdb:2.7

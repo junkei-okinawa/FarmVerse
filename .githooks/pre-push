@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# push するコミットに秘密情報がないかを確かめる。有効にする: git config core.hooksPath .githooks
+set -euo pipefail
+
+SCAN="$(git rev-parse --show-toplevel)/tools/secret-scan/scan.sh"
+
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [[ "$local_sha" =~ ^0+$ ]] && continue # ブランチの削除
+  if [[ ! "$remote_sha" =~ ^0+$ ]] && git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
+    "$SCAN" commits "${remote_sha}..${local_sha}"
+  else
+    # 新しいブランチは、リモートにまだないコミットを調べる
+    "$SCAN" commits "$local_sha" --not --remotes="$1"
+  fi
+done
