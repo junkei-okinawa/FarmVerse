@@ -21,7 +21,6 @@ DEST="/var/backups/farmverse/${ENV_NAME}"
 PUBKEY="/etc/farmverse/backup-pubkey.asc"
 ETC_DIR="/etc/farmverse"
 KEEP=7
-MARGIN_KB=$((2 * 1024 * 1024)) # 取ったあとにも残す空き
 
 step() { echo "==> $*"; }
 
@@ -44,7 +43,6 @@ for d in "${DEST:?}"/*.partial; do
 done
 
 volume() { docker volume inspect -f '{{.Mountpoint}}' "farmverse-${ENV_NAME}_$1"; }
-size_kb() { du -sk "$1" | awk '{print $1}'; }
 INFLUX_VOLUME="$(volume influxdb-data)" || die "InfluxDB のボリュームがありません"
 GRAFANA_VOLUME="$(volume grafana-data)" || die "Grafana のボリュームがありません"
 GRAFANA_DB="${GRAFANA_VOLUME}/grafana.db"
@@ -59,7 +57,7 @@ step "空き容量を確認"
 need=$(($(size_kb "$INFLUX_VOLUME") + $(size_kb "$GRAFANA_DB") + MARGIN_KB))
 # 画像は前の世代と同じファイルをハードリンクにするので、全量が要るのは初回だけ
 [[ -n "$previous" ]] || need=$((need + $(size_kb "$IMAGES")))
-free="$(df -Pk "$DEST" | awk 'NR == 2 {print $4}')"
+free="$(free_kb "$DEST")"
 ((free >= need)) || die "空き容量が足りません (必要 ${need} KB、空き ${free} KB)。前の世代は消していません"
 
 NAME="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -94,7 +92,11 @@ dst.close()
 PY
 
 step "画像"
-rsync -a ${previous:+--link-dest="$previous/images"} "$IMAGES/" "$WORK/images/"
+# streaming_temp は受信中の一時ファイル。一覧にしたあとで消えたファイル (24) は、失敗にしない
+rc=0
+rsync -a --exclude=/streaming_temp/ ${previous:+--link-dest="$previous/images"} "$IMAGES/" "$WORK/images/" || rc=$?
+((rc == 0 || rc == 24)) || die "画像の写しに失敗しました (rsync ${rc})"
+((rc == 0)) || echo "写している間に消えた画像があります" >&2
 
 step "設定と秘密情報 (暗号化)"
 # 平文はディスクに書かない

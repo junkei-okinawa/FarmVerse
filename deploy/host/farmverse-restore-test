@@ -42,6 +42,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# stg と prod は同じディスク。コンテナへの写しと展開後のデータで、圧縮した大きさの数倍が要る
+INFLUX_VOLUME="$(docker volume inspect -f '{{.Mountpoint}}' "farmverse-${ENV_NAME}_influxdb-data")" || die "InfluxDB のボリュームがありません"
+need=$(($(size_kb "$SRC/influx") * 6 + MARGIN_KB))
+free="$(free_kb "$INFLUX_VOLUME")"
+((free >= need)) || die "空き容量が足りません (必要 ${need} KB、空き ${free} KB)。何もしていません"
+
 echo "==> ${SOURCE_ENV} の ${GEN} を、stg の bucket ${TEST_BUCKET} に復元"
 compose cp "$SRC/influx/." "influxdb:${CONTAINER_TMP}" >/dev/null
 created=1 # 途中で失敗しても、作りかけの bucket を消す

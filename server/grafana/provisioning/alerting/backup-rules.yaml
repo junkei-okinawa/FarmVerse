@@ -20,9 +20,9 @@ groups:
               intervalMs: 60000
               maxDataPoints: 43200
               query: |
-                // farmverse-backup が成功のたびに 1 点を書く
+                // farmverse-backup が成功のたびに 1 点を書く。評価の間隔を足して 26 時間以内に通知する
                 from(bucket: "balcony")
-                  |> range(start: -26h)
+                  |> range(start: -25h45m)
                   |> filter(fn: (r) => r._measurement == "farmverse_backup" and r._field == "success")
                   |> group()
                   |> count()

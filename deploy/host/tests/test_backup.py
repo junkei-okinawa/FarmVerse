@@ -148,6 +148,8 @@ def env():
         check=True,
     )
     (root / "images/cam1/a.jpg").write_bytes(b"a" * 100)
+    (root / "images/streaming_temp").mkdir()
+    (root / "images/streaming_temp/stream_x.tmp").write_bytes(b"x")
 
     server = subprocess.Popen(
         [INFLUXD, "--bolt-path", str(root / "influxd.bolt"), "--sqlite-path", str(root / "influxd.sqlite"),
@@ -189,6 +191,7 @@ def test_backup_and_restore(env):
     [gen] = env.generations()
     assert manifest(gen)["COUNT"] == "10"
     assert manifest(gen)["IMAGE_FILES"] == "1"
+    assert not (gen / "images/streaming_temp").exists()
     assert env.backups.stat().st_mode & 0o077 == 0
     assert env.successes()
 
@@ -249,6 +252,27 @@ def test_failure_keeps_previous_and_records_nothing(env, breakage):
     assert env.generations() == before
     assert not list(env.backups.glob("*.partial"))
     assert env.successes() == successes
+
+
+@pytest.mark.parametrize("code,ok", [(24, True), (23, False)])
+def test_rsync_vanished_file_is_not_a_failure(env, code, ok):
+    fake = env.root / "bin/rsync"
+    fake.write_text(f"#!/bin/sh\nexit {code}\n")
+    fake.chmod(0o755)
+    r = env.run("farmverse-backup", "stg")
+    assert (r.returncode == 0) is ok, r.stderr
+    assert len(env.generations()) == int(ok)
+
+
+def test_restore_test_stops_when_disk_is_short(env):
+    assert env.run("farmverse-backup", "stg").returncode == 0
+    df = env.root / "bin/df"
+    df.write_text("#!/bin/sh\necho h\necho 'd 1 1 0 100% /'\n")
+    df.chmod(0o755)
+    r = env.run("farmverse-restore-test", "stg")
+    assert r.returncode == 1
+    assert "空き容量" in r.stderr
+    assert "復元" not in r.stdout
 
 
 def test_alert_query_sees_the_success_record(env):

@@ -35,3 +35,8 @@ bucket_stats() {
   last="$(flux_value _time "$range |> last() |> keep(columns: [\"_time\"]) |> group() |> max(column: \"_time\")")" || return 1
   echo "${count:-0} ${last:-none}"
 }
+
+MARGIN_KB=$((2 * 1024 * 1024)) # 取ったあと・戻したあとにも残す空き
+# 使用中のディレクトリは、数える間にファイルが消えて du が失敗することがある。合計は出るので使う
+size_kb() { { du -sk "$1" 2>/dev/null || true; } | awk '{print $1}'; }
+free_kb() { df -Pk "$1" | awk 'NR == 2 {print $4}'; }
