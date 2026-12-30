@@ -19,6 +19,8 @@ tools/secret-scan/scan.sh commits origin/develop..HEAD
 
 `commits` は、差分の行だけでなく、各コミットで変わったファイルの全文を調べる (項目名と値が別の行にある形のため)。そのため、触ったファイルに前からある該当も表示される。
 
+出力するのは、規則名・ファイル・行番号だけ。どのコミットの版かは `git log --oneline <範囲> -- <ファイル>` で探す (`-p` を付けると値が画面に出る)。
+
 ## 引っかかったとき
 
 - **本物の秘密情報:** push しない。push 済みなら、**まず無効にして再発行する** (SECURITY.md §4)
@@ -27,6 +29,8 @@ tools/secret-scan/scan.sh commits origin/develop..HEAD
 
 ## 限界
 
+- **フックを有効にしていない clone では、何も表示せずに push が通る。** `git config core.hooksPath` が `.githooks` を返すかを確かめる
+- PR のマージ先を後から変えても、CI の検査は走り直さない
 - フックは `git push --no-verify` で飛ばせる。`.githooks` のないブランチをチェックアウトしている間も動かない
 - CI の検査は、`.github/workflows/secret-scan.yml` があるときだけ動く (ワークフローは junkei が反映する)
 - `$` で始まり、残りが英字と `_` だけの値 (例: `$` + 英単語) は、変数の参照とみなして通る (gitleaks の標準の許可)

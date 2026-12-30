@@ -79,7 +79,9 @@ def assert_found(r):
         ("comment.rs", f'#[default("{FAKE}")] // home\n    wifi_password: &str,\n', "farmverse-rust-default-secret"),
         ("suffix.toml", f'wifi_password_home = "{FAKE}"\n', "farmverse-quoted-secret"),
         ("compose.yaml", f"environment:\n  GRAFANA_ADMIN_PASSWORD: {FAKE}\n", "farmverse-yaml-secret"),
-        ("list.yml", f"environment:\n  - INFLUXDB_TOKEN={FAKE}\n", "farmverse-env-secret"),
+        ("list.yml", "environment:\n  - INFLUXDB_TOKEN" + "=" + FAKE + "\n", "farmverse-env-secret"),
+        ("comment.env", "# WIFI_PASSWORD" + "=" + FAKE + "\n", "farmverse-env-secret"),
+        ("run.md", f"docker run -e INFLUX_TOKEN={FAKE} image\n", "farmverse-env-secret"),
         ("allowed.toml", WIFI.rstrip() + "  # gitleaks:" + "allow\n", "farmverse-quoted-secret"),
         ("quoted-list.yml", f'environment:\n  - "INFLUXDB_TOKEN={FAKE}"\n', "farmverse-env-secret"),
     ],
@@ -89,6 +91,16 @@ def test_fake_secret_is_found_without_printing_it(repo, name, text, rule):
     for r in (scan(repo, "tree"), scan(repo, "commits", "HEAD~1..HEAD")):
         assert_found(r)
         assert rule in r.stdout
+
+
+def test_two_secrets_on_one_line_are_not_printed(repo):
+    values = ["sakura" + "balcony", "momiji" + "veranda"]
+    commit(repo, "two.json", f'{{"WIFI_PASSWORD": "{values[0]}", "INFLUXDB_TOKEN": "{values[1]}"}}\n')
+    for r in (scan(repo, "tree"), scan(repo, "commits", "HEAD~1..HEAD")):
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "two.json" in r.stdout
+        for part in ("sakura", "balcony", "momiji", "veranda"):
+            assert part not in r.stdout + r.stderr
 
 
 def test_placeholders_pass(repo):
@@ -106,7 +118,8 @@ def test_yaml_references_pass(repo):
     commit(
         repo,
         "compose.yaml",
-        "environment:\n  INFLUX_TOKEN: ${INFLUX_TOKEN:?}\n  - GRAFANA_INFLUX_TOKEN=${GRAFANA_INFLUX_TOKEN:-}\n",
+        "environment:\n  INFLUX_TOKEN: ${INFLUX_TOKEN:?}\n"
+        "  - GRAFANA_INFLUX_TOKEN=" "${GRAFANA_INFLUX_TOKEN:-}" "\n",
     )
     r = scan(repo, "tree")
     assert r.returncode == 0, r.stdout + r.stderr
