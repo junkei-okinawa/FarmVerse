@@ -24,6 +24,8 @@ tools/dev-vm/dev-vm.sh install            # 初回。Lima を ~/.local/ に入�
 tools/dev-vm/dev-vm.sh create             # VM を作り、Docker などを入れる
 tools/dev-vm/dev-vm.sh push <ref>         # そのコミットのコードを VM の ~/FarmVerse に置く (未コミットの変更は入らない)
 tools/dev-vm/dev-vm.sh sh                 # VM のシェル
+tools/dev-vm/dev-vm.sh stop               # 使い終わったら止める (メモリを空ける)
+tools/dev-vm/dev-vm.sh start              # 止まっていたら起動する (Mac の再起動後など)
 tools/dev-vm/dev-vm.sh delete             # 消す
 ```
 
@@ -41,7 +43,7 @@ sudo bash deploy/host/install_stack.sh stg
 ## 確かめられないこと
 
 USB ドングル、内蔵 BT、TLP・ufw・UPower などの実機の設定、x86_64 固有の動き (VM は arm64)、性能。これらは stg で確かめる。
-`deploy/deploy.sh` でのアプリのデプロイは、まだ試していない。
+uv を入れていないので、アプリのデプロイ (`deploy/deploy.sh`、`farmverse-deploy`) と、受信や viewer の systemd ユニットはまだ試せない。
 
 ## 版を上げるとき
 

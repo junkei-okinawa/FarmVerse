@@ -5,6 +5,8 @@
 #   dev-vm.sh create           VM を作り、Docker などを入れる
 #   dev-vm.sh push [ref]       ref (省くと HEAD) のコードを VM の ~/FarmVerse に置く
 #   dev-vm.sh sh [command...]  VM の中でシェルかコマンドを実行する
+#   dev-vm.sh start          止まっている VM を起動する
+#   dev-vm.sh stop           VM を止める (中のデータは残る)
 #   dev-vm.sh delete           VM を消す (中のデータも消える)
 set -euo pipefail
 
@@ -28,14 +30,20 @@ case "${1:-}" in
     file="lima-${VERSION}-Darwin-arm64.tar.gz"
     curl -fsSL -o "${tmp}/${file}" "https://github.com/lima-vm/lima/releases/download/v${VERSION}/${file}"
     echo "${SHA256}  ${tmp}/${file}" | shasum -a 256 -c - >/dev/null || die "配布物のハッシュが一致しません"
-    mkdir -p "$PREFIX"
-    tar -xzf "${tmp}/${file}" -C "$PREFIX"
-    "$LIMACTL" --version
+    # 展開が途中で失敗しても「入っている」とみなさないように、確かめてから置く
+    [[ ! -e "$PREFIX" ]] || die "${PREFIX} がありますが、動きません。中身を確かめて、手で片づけてください"
+    mkdir "${tmp}/lima"
+    tar -xzf "${tmp}/${file}" -C "${tmp}/lima"
+    "${tmp}/lima/bin/limactl" --version
+    mkdir -p "$(dirname "$PREFIX")"
+    mv "${tmp}/lima" "$PREFIX"
     ;;
   create)
     need_lima
     "$LIMACTL" start --tty=false --name="$NAME" "${DIR}/farmverse.yaml"
-    in_vm sudo bash -s <"${DIR}/guest-setup.sh"
+    # 標準入力から流すと、中のコマンドが残りの行を読むおそれがあるので、ファイルにしてから実行する
+    in_vm bash -c 'cat > /tmp/guest-setup.sh' <"${DIR}/guest-setup.sh"
+    in_vm sudo bash /tmp/guest-setup.sh </dev/null
     ;;
   push)
     need_lima
@@ -51,9 +59,13 @@ case "${1:-}" in
     shift
     in_vm "$@"
     ;;
+  start|stop)
+    need_lima
+    "$LIMACTL" "$1" "$NAME"
+    ;;
   delete)
     need_lima
     "$LIMACTL" delete --force "$NAME"
     ;;
-  *) die "usage: dev-vm.sh <install|create|push [ref]|sh [command...]|delete>" ;;
+  *) die "usage: dev-vm.sh <install|create|push [ref]|sh [command...]|start|stop|delete>" ;;
 esac
