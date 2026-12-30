@@ -31,15 +31,18 @@ id "$SVC_USER" >/dev/null 2>&1 || { echo "${SVC_USER} がありません。先�
 
 step "データディレクトリ (${SRV_DIR})"
 # この中は fv-<env> (デプロイしたコード) が書き換えられる。リンクを root がたどらないようにする
-for d in images tls backups; do
+for d in images tls; do
   if [[ -L "$SRV_DIR/$d" ]]; then
     echo "$SRV_DIR/$d がシンボリックリンクです。中身を確かめてから消してください" >&2
     exit 1
   fi
 done
 install -d -m 750 -o "$SVC_USER" -g "$SVC_USER" "$SRV_DIR" "$SRV_DIR/images" "$SRV_DIR/tls"
-# InfluxDB コンテナは UID 1000 で動き、influx backup の出力先として使う
-install -d -m 750 -o 1000 -g "$SVC_USER" "$SRV_DIR/backups"
+# 以前の版が作った backups/ は UID 1000 (運用者) と fv-<env> が読めた。root だけにする
+if [[ -d "$SRV_DIR/backups" && ! -L "$SRV_DIR/backups" ]]; then
+  chown root:root "$SRV_DIR/backups"
+  chmod 700 "$SRV_DIR/backups"
+fi
 
 step "image_viewer 用の自己署名 TLS 証明書"
 # root ではなく fv-<env> として作る
@@ -90,6 +93,16 @@ install -m 755 "${SCRIPT_DIR}/farmverse-bt-recover" /usr/local/sbin/farmverse-bt
 install -m 644 "${SCRIPT_DIR}/files/etc/systemd/system/farmverse-bt-recover.service" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now nightly-bluetooth-restart.timer
+
+step "バックアップ"
+install -d -m 755 /usr/local/lib/farmverse
+install -m 644 "${SCRIPT_DIR}/lib.sh" "${SCRIPT_DIR}/backup-lib.sh" /usr/local/lib/farmverse/
+install -m 755 "${SCRIPT_DIR}/farmverse-backup" "${SCRIPT_DIR}/farmverse-restore-test" /usr/local/sbin/
+if [[ -s /etc/farmverse/backup-pubkey.asc ]]; then
+  systemctl enable --now "farmverse-backup@${ENV_NAME}.timer"
+else
+  echo "/etc/farmverse/backup-pubkey.asc がないので、バックアップは有効にしていません (05_バックアップと復元.md)"
+fi
 
 step "運用コマンド (farmverse-ctl) と sudoers"
 install -m 755 "${SCRIPT_DIR}/farmverse-ctl" /usr/local/sbin/farmverse-ctl

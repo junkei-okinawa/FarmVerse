@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# 毎日のバックアップ (/usr/local/sbin/farmverse-backup)。root の systemd ユニットから実行する。
+# 設計: docs/2_ServerMigration/05_バックアップと復元.md
+#
+#   farmverse-backup <prod|stg>
+#
+# 受信と画像の保存は止めない。途中で失敗したときは、前の世代を残し、成功の記録を書かない。
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+
+ENV_NAME="${1:-}"
+case "$ENV_NAME" in prod|stg) ;; *) echo "usage: farmverse-backup <prod|stg>" >&2; exit 2 ;; esac
+
+# shellcheck source=lib.sh
+. "/usr/local/lib/farmverse/lib.sh"
+# shellcheck source=backup-lib.sh
+. "/usr/local/lib/farmverse/backup-lib.sh"
+
+DEST="/var/backups/farmverse/${ENV_NAME}"
+PUBKEY="/etc/farmverse/backup-pubkey.asc"
+ETC_DIR="/etc/farmverse"
+KEEP=7
+MARGIN_KB=$((2 * 1024 * 1024)) # 取ったあとにも残す空き
+
+step() { echo "==> $*"; }
+
+for f in "$ENV_FILE" "$SECRETS_FILE" "$COMPOSE_FILE_PATH"; do
+  [[ -f "$f" ]] || die "${f} がありません"
+done
+[[ -s "$PUBKEY" ]] || die "${PUBKEY} がありません。設定と秘密情報を暗号化できないので、中止します (05_バックアップと復元.md)"
+ORG="$(get_value "$ENV_FILE" INFLUXDB_ORG)"
+BUCKET="$(get_value "$ENV_FILE" INFLUXDB_BUCKET)"
+IMAGES="$(get_value "$ENV_FILE" FV_IMAGE_DIR)"
+[[ -n "$ORG" && -n "$BUCKET" ]] || die "INFLUXDB_ORG と INFLUXDB_BUCKET を設定してください"
+[[ -n "$IMAGES" && -d "$IMAGES" && ! -L "$IMAGES" ]] || die "画像のディレクトリがないか、リンクです: ${IMAGES}"
+
+mkdir -p "$DEST"
+exec 9>"${DEST}/.lock"
+flock -n 9 || die "別のバックアップが実行中です"
+# 前に途中で止まった分を消す
+for d in "${DEST:?}"/*.partial; do
+  [[ -d "$d" ]] && rm -rf "${d:?}"
+done
+
+volume() { docker volume inspect -f '{{.Mountpoint}}' "farmverse-${ENV_NAME}_$1"; }
+size_kb() { du -sk "$1" | awk '{print $1}'; }
+INFLUX_VOLUME="$(volume influxdb-data)" || die "InfluxDB のボリュームがありません"
+GRAFANA_VOLUME="$(volume grafana-data)" || die "Grafana のボリュームがありません"
+GRAFANA_DB="${GRAFANA_VOLUME}/grafana.db"
+[[ -f "$GRAFANA_DB" ]] || die "${GRAFANA_DB} がありません"
+
+previous=""
+for d in "$DEST"/2*; do
+  [[ -d "$d" ]] && previous="$d"
+done
+
+step "空き容量を確認"
+need=$(($(size_kb "$INFLUX_VOLUME") + $(size_kb "$GRAFANA_DB") + MARGIN_KB))
+# 画像は前の世代と同じファイルをハードリンクにするので、全量が要るのは初回だけ
+[[ -n "$previous" ]] || need=$((need + $(size_kb "$IMAGES")))
+free="$(df -Pk "$DEST" | awk 'NR == 2 {print $4}')"
+((free >= need)) || die "空き容量が足りません (必要 ${need} KB、空き ${free} KB)。前の世代は消していません"
+
+NAME="$(date -u +%Y%m%dT%H%M%SZ)"
+WORK="${DEST}/${NAME}.partial"
+CONTAINER_TMP="/tmp/farmverse-backup-${NAME}"
+GNUPGHOME="$(mktemp -d)"
+export GNUPGHOME
+cleanup() {
+  compose exec -T influxdb rm -rf "${CONTAINER_TMP:?}" >/dev/null 2>&1 || true
+  rm -rf "${GNUPGHOME:?}" "${WORK:?}"
+}
+trap cleanup EXIT
+mkdir "$WORK" "$WORK/influx" "$WORK/images"
+
+step "InfluxDB"
+# 復元の試験で比べるために、この時刻より前の件数と最新の時刻を残す
+STOP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+STATS="$(bucket_stats "$BUCKET" "$STOP")" || die "InfluxDB に問い合わせできません"
+influx_cli backup "$CONTAINER_TMP" >/dev/null
+compose cp "influxdb:${CONTAINER_TMP}/." "$WORK/influx" >/dev/null
+[[ -n "$(find "$WORK/influx" -name '*.manifest' -print)" ]] || die "InfluxDB のバックアップに manifest がありません"
+
+step "Grafana"
+python3 -I - "$GRAFANA_DB" "$WORK/grafana.db" <<'PY'
+import sqlite3, sys
+src = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+dst = sqlite3.connect(sys.argv[2])
+src.backup(dst)
+if dst.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+    sys.exit("grafana.db の写しが壊れています")
+dst.close()
+PY
+
+step "画像"
+rsync -a ${previous:+--link-dest="$previous/images"} "$IMAGES/" "$WORK/images/"
+
+step "設定と秘密情報 (暗号化)"
+# 平文はディスクに書かない
+tar -C "$(dirname "$ETC_DIR")" -cf - "$(basename "$ETC_DIR")" \
+  | gpg --batch --quiet --trust-model always --recipient-file "$PUBKEY" --encrypt --output "$WORK/etc.tar.gpg"
+
+{
+  echo "BUCKET=${BUCKET}"
+  echo "STOP=${STOP}"
+  echo "COUNT=${STATS% *}"
+  echo "LAST=${STATS#* }"
+  echo "IMAGE_FILES=$(find "$WORK/images" -type f | wc -l | tr -d ' ')"
+} >"$WORK/manifest"
+
+mv "$WORK" "${DEST}/${NAME}"
+
+step "古い世代を削除 (${KEEP} 世代を残す)"
+generations=("$DEST"/2*)
+for ((i = 0; i < ${#generations[@]} - KEEP; i++)); do
+  rm -rf "${generations[$i]:?}"
+done
+
+step "成功を記録"
+# この記録が 26 時間途絶えると、Grafana から通知する
+influx_cli write --org "$ORG" --bucket "$BUCKET" "farmverse_backup,env=${ENV_NAME} success=1i"
+echo "完了: ${DEST}/${NAME}"

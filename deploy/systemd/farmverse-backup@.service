@@ -1,0 +1,17 @@
+# 毎日のバックアップ (deploy/host/farmverse-backup)。%i = prod / stg
+[Unit]
+Description=FarmVerse backup (%i)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/farmverse-backup %i
+Environment=HOME=/root
+# 受信を妨げないように、優先度を下げる
+Nice=10
+IOSchedulingClass=idle
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
