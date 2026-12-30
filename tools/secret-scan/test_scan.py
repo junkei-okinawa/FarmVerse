@@ -77,6 +77,9 @@ def assert_found(r):
         ("apostrophe.toml", wifi("Ab's-" + FAKE)),
         ("single.toml", wifi('Ab"s-' + FAKE, "'")),
         ("comment.rs", f'#[default("{FAKE}")] // home\n    wifi_password: &str,\n'),
+        ("suffix.toml", f'wifi_password_home = "{FAKE}"\n'),
+        ("compose.yaml", f"environment:\n  GRAFANA_ADMIN_PASSWORD: {FAKE}\n"),
+        ("list.yml", f"environment:\n  - INFLUXDB_TOKEN={FAKE}\n"),
         ("allowed.toml", WIFI.rstrip() + "  # gitleaks:" + "allow\n"),
     ],
 )
@@ -92,6 +95,16 @@ def test_placeholders_pass(repo):
         "example.env",
         "PASSWORD=***YOUR PASSWORD***\nINFLUX_TOKEN=${INFLUX_TOKEN:-}\n"
         'wifi_password = "your_wifi_password"\ntoken = "<your token>"\n',
+    )
+    r = scan(repo, "tree")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_yaml_references_pass(repo):
+    commit(
+        repo,
+        "compose.yaml",
+        "environment:\n  INFLUX_TOKEN: ${INFLUX_TOKEN:?}\n  - GRAFANA_INFLUX_TOKEN=${GRAFANA_INFLUX_TOKEN:-}\n",
     )
     r = scan(repo, "tree")
     assert r.returncode == 0, r.stdout + r.stderr
