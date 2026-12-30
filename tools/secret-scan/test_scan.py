@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-FAKE = "Kf93" + "mQz7" + "Lp2xVb"
+FAKE = "sakura" + "balcony"
 
 
 def wifi(value, quote='"'):
@@ -62,31 +62,33 @@ def assert_found(r):
 
 
 @pytest.mark.parametrize(
-    "name, text",
+    "name, text, rule",
     [
-        ("cfg.toml", WIFI),
-        ("app.env", f"GRAFANA_ADMIN_PASSWORD={FAKE}\n"),
-        ("app.json", f'{{"INFLUXDB_TOKEN": "{FAKE}"}}\n'),
-        ("dollar.toml", wifi("$ecret" + FAKE)),
-        ("your.toml", wifi("your-" + FAKE)),
-        ("default.env", f"WIFI_PASSWORD=${{WIFI_PASSWORD:-{FAKE}}}\n"),
-        ("config.rs", f'    #[default("{FAKE}")]\n    wifi_password: &\'static str,\n'),
-        ("const.rs", f'const WIFI_PASSWORD: &str = "{FAKE}";\n'),
-        ("config.h", f'#define WIFI_PASSWORD "{FAKE}"\n'),
-        ("app.service", f"Environment=INFLUXDB_TOKEN={FAKE}\n"),
-        ("apostrophe.toml", wifi("Ab's-" + FAKE)),
-        ("single.toml", wifi('Ab"s-' + FAKE, "'")),
-        ("comment.rs", f'#[default("{FAKE}")] // home\n    wifi_password: &str,\n'),
-        ("suffix.toml", f'wifi_password_home = "{FAKE}"\n'),
-        ("compose.yaml", f"environment:\n  GRAFANA_ADMIN_PASSWORD: {FAKE}\n"),
-        ("list.yml", f"environment:\n  - INFLUXDB_TOKEN={FAKE}\n"),
-        ("allowed.toml", WIFI.rstrip() + "  # gitleaks:" + "allow\n"),
+        ("cfg.toml", WIFI, "farmverse-quoted-secret"),
+        ("app.env", f"GRAFANA_ADMIN_PASSWORD={FAKE}\n", "farmverse-env-secret"),
+        ("app.json", f'{{"INFLUXDB_TOKEN": "{FAKE}"}}\n', "farmverse-quoted-secret"),
+        ("dollar.toml", wifi("$Ecret" + FAKE), "farmverse-quoted-secret"),
+        ("your.toml", wifi("your-" + FAKE), "farmverse-quoted-secret"),
+        ("default.env", f"WIFI_PASSWORD=${{WIFI_PASSWORD:-{FAKE}}}\n", "farmverse-env-secret"),
+        ("config.rs", f'    #[default("{FAKE}")]\n    wifi_password: &\'static str,\n', "farmverse-rust-default-secret"),
+        ("const.rs", f'const WIFI_PASSWORD: &str = "{FAKE}";\n', "farmverse-quoted-secret"),
+        ("config.h", f'#define WIFI_PASSWORD "{FAKE}"\n', "farmverse-define-secret"),
+        ("app.service", f"Environment=INFLUXDB_TOKEN={FAKE}\n", "farmverse-env-secret"),
+        ("apostrophe.toml", wifi("Ab's-" + FAKE), "farmverse-quoted-secret"),
+        ("single.toml", wifi('Ab"s-' + FAKE, "'"), "farmverse-single-quoted-secret"),
+        ("comment.rs", f'#[default("{FAKE}")] // home\n    wifi_password: &str,\n', "farmverse-rust-default-secret"),
+        ("suffix.toml", f'wifi_password_home = "{FAKE}"\n', "farmverse-quoted-secret"),
+        ("compose.yaml", f"environment:\n  GRAFANA_ADMIN_PASSWORD: {FAKE}\n", "farmverse-yaml-secret"),
+        ("list.yml", f"environment:\n  - INFLUXDB_TOKEN={FAKE}\n", "farmverse-env-secret"),
+        ("allowed.toml", WIFI.rstrip() + "  # gitleaks:" + "allow\n", "farmverse-quoted-secret"),
+        ("quoted-list.yml", f'environment:\n  - "INFLUXDB_TOKEN={FAKE}"\n', "farmverse-env-secret"),
     ],
 )
-def test_fake_secret_is_found_without_printing_it(repo, name, text):
+def test_fake_secret_is_found_without_printing_it(repo, name, text, rule):
     commit(repo, name, text)
-    assert_found(scan(repo, "tree"))
-    assert_found(scan(repo, "commits", "HEAD~1..HEAD"))
+    for r in (scan(repo, "tree"), scan(repo, "commits", "HEAD~1..HEAD")):
+        assert_found(r)
+        assert rule in r.stdout
 
 
 def test_placeholders_pass(repo):

@@ -22,7 +22,7 @@ secretGroup = 1
 [[rules]]
 id = "farmverse-env-secret"
 description = "env に直接書いたパスワードやトークン"
-regex = '''(?m)^[ \t]*(?:-[ \t]+)?(?:export[ \t]+|Environment="?)?[A-Z0-9_]*(?:PASSWORD|PASSWD|PASSPHRASE|TOKEN|SECRET|API_KEY|WEBHOOK_URL)[A-Z0-9_]*=([^\s"'#][^\s"']{7,})'''
+regex = '''(?m)^[ \t]*(?:-[ \t]+["']?)?(?:export[ \t]+|Environment="?)?[A-Z0-9_]*(?:PASSWORD|PASSWD|PASSPHRASE|TOKEN|SECRET|API_KEY|WEBHOOK_URL)[A-Z0-9_]*=([^\s"'#][^\s"']{7,})'''
 secretGroup = 1
 
 # compose などの YAML の `名前: 値` の形 (引用符なし)
