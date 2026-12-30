@@ -67,7 +67,7 @@ def assert_found(r):
         ("cfg.toml", WIFI, "farmverse-quoted-secret"),
         ("app.env", f"GRAFANA_ADMIN_PASSWORD={FAKE}\n", "farmverse-env-secret"),
         ("app.json", f'{{"INFLUXDB_TOKEN": "{FAKE}"}}\n', "farmverse-quoted-secret"),
-        ("dollar.toml", wifi("$Ecret" + FAKE), "farmverse-quoted-secret"),
+        ("dollar.toml", wifi("$Ecret-" + FAKE), "farmverse-quoted-secret"),
         ("your.toml", wifi("your-" + FAKE), "farmverse-quoted-secret"),
         ("default.env", f"WIFI_PASSWORD=${{WIFI_PASSWORD:-{FAKE}}}\n", "farmverse-env-secret"),
         ("config.rs", f'    #[default("{FAKE}")]\n    wifi_password: &\'static str,\n', "farmverse-rust-default-secret"),

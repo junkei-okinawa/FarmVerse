@@ -27,7 +27,7 @@ tools/secret-scan/scan.sh commits origin/develop..HEAD
 
 - フックは `git push --no-verify` で飛ばせる。`.githooks` のないブランチをチェックアウトしている間も動かない
 - CI の検査は、`.github/workflows/secret-scan.yml` があるときだけ動く (ワークフローは junkei が反映する)
-- `$` で始まり、大文字だけか小文字だけの値は、変数の参照とみなして通る
+- `$` で始まり、残りが英字と `_` だけの値 (例: `$` + 英単語) は、変数の参照とみなして通る (gitleaks の標準の許可)
 - コミットメッセージ、タグの注記、PR や issue の本文は調べない
 - 規則にない形の秘密、画像などのバイナリ、サブモジュールの中は見つけられない
 
