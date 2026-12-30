@@ -4,11 +4,18 @@ title = "FarmVerse"
 [extend]
 useDefault = true
 
-# cfg.toml やコードの `wifi_password = "..."` の形 (Wi-Fi のパスワードは 8 文字以上)
+# cfg.toml やコードの `wifi_password = "..."` の形 (Wi-Fi のパスワードは 8 文字以上)。
+# 値にもう一方の引用符が入るので、引用符の種類ごとに分ける
 [[rules]]
 id = "farmverse-quoted-secret"
-description = "引用符で書いたパスワードやトークン"
-regex = '''(?i)[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)["']?(?:\s*:\s*&(?:'static\s+)?str)?\s*[:=]\s*["']([^"'\r\n]{8,})["']'''
+description = "二重引用符で書いたパスワードやトークン"
+regex = '''(?i)[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)["']?(?:\s*:\s*&(?:'static\s+)?str)?\s*[:=]\s*"([^"\r\n]{8,})"'''
+secretGroup = 1
+
+[[rules]]
+id = "farmverse-single-quoted-secret"
+description = "単一引用符で書いたパスワードやトークン"
+regex = '''(?i)[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)["']?(?:\s*:\s*&(?:'static\s+)?str)?\s*[:=]\s*'([^'\r\n]{8,})''''
 secretGroup = 1
 
 # env ファイルの `GRAFANA_ADMIN_PASSWORD=...` の形
@@ -22,7 +29,7 @@ secretGroup = 1
 [[rules]]
 id = "farmverse-rust-default-secret"
 description = "Rust の設定の既定値に書いたパスワードやトークン"
-regex = '''(?i)#\[default\("([^"\r\n]{8,})"\)\]\s*(?:pub\s+)?[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)'''
+regex = '''(?i)#\[default\("([^"\r\n]{8,})"\)\]\s*(?://[^\n]*\n\s*)*(?:pub\s+)?[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)'''
 secretGroup = 1
 
 [[rules]]

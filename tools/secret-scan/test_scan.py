@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 FAKE = "Kf93" + "mQz7" + "Lp2xVb"
 
 
-def wifi(value):
-    return f'wifi_password = "{value}"\n'
+def wifi(value, quote='"'):
+    return f"wifi_password = {quote}{value}{quote}\n"
 
 
 WIFI = wifi(FAKE)
@@ -74,6 +74,9 @@ def assert_found(r):
         ("const.rs", f'const WIFI_PASSWORD: &str = "{FAKE}";\n'),
         ("config.h", f'#define WIFI_PASSWORD "{FAKE}"\n'),
         ("app.service", f"Environment=INFLUXDB_TOKEN={FAKE}\n"),
+        ("apostrophe.toml", wifi("Ab's-" + FAKE)),
+        ("single.toml", wifi('Ab"s-' + FAKE, "'")),
+        ("comment.rs", f'#[default("{FAKE}")] // home\n    wifi_password: &str,\n'),
         ("allowed.toml", WIFI.rstrip() + "  # gitleaks:" + "allow\n"),
     ],
 )
