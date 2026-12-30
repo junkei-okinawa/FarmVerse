@@ -59,6 +59,8 @@ check() { # check <名前> <期待> <実際>
 }
 STATS="$(bucket_stats "$TEST_BUCKET" "$(get_value "$SRC/manifest" STOP)")" || die "復元した bucket に問い合わせできません"
 check "件数" "$(get_value "$SRC/manifest" COUNT)" "${STATS% *}"
+# 0 件どうしが一致しても、復元できることは確かめられていない
+[[ "${STATS% *}" != 0 ]] || { echo "  [NG] 件数が 0 です。バックアップの中身を確かめられません"; failed=1; }
 check "最新の時刻" "$(get_value "$SRC/manifest" LAST)" "${STATS#* }"
 check "画像の件数" "$(get_value "$SRC/manifest" IMAGE_FILES)" "$(find "$SRC/images" -type f | wc -l | tr -d ' ')"
 check "Grafana の DB" ok "$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(f"file:{sys.argv[1]}?mode=ro",uri=True).execute("PRAGMA integrity_check").fetchone()[0])' "$SRC/grafana.db")"

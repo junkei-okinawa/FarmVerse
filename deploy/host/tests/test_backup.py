@@ -222,6 +222,15 @@ def test_restore_test_detects_missing_data(env):
     assert "restore-test" not in env.influx("bucket", "list", "--org", "agri")
 
 
+def test_restore_test_fails_on_empty_data(env):
+    env.influx("bucket", "delete", "--org", "agri", "--name", "balcony")
+    env.influx("bucket", "create", "--org", "agri", "--name", "balcony")
+    assert env.run("farmverse-backup", "stg").returncode == 0
+    r = env.run("farmverse-restore-test", "stg")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "件数が 0" in r.stdout
+
+
 def test_second_run_links_images_and_keeps_seven(env):
     assert env.run("farmverse-backup", "stg").returncode == 0
     for day in range(1, 8):
