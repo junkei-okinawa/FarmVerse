@@ -77,3 +77,10 @@ condition = "AND"
 paths = ['''^power/river_ble_mpy/host/fetch_ha_ef_ble\.py$''']
 regexTarget = "line"
 regexes = ['''KEYDATA_SHA256''']
+
+[[allowlists]]
+description = "検査のテストの、値を組み立てる前の形 (過去のコミット)"
+condition = "AND"
+paths = ['''^tools/secret-scan/test_scan\.py$''']
+regexTarget = "line"
+regexes = ['''=\{FAKE\}\\n''', '''INFLUX_TOKEN: \$\{INFLUX_TOKEN:\?\}''']
