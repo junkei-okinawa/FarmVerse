@@ -40,3 +40,11 @@ MARGIN_KB=$((2 * 1024 * 1024)) # 取ったあと・戻したあとにも残す�
 # 使用中のディレクトリは、数える間にファイルが消えて du が失敗することがある。合計は出るので使う
 size_kb() { { du -sk "$1" 2>/dev/null || true; } | awk '{print $1}'; }
 free_kb() { df -Pk "$1" | awk 'NR == 2 {print $4}'; }
+
+# prod と stg は同じディスクを使う。空き容量の確認が互いの使用分を見落とさないように、1 つずつ実行する
+lock_disk() {
+  local dir="/var/backups/farmverse"
+  mkdir -p "$dir"
+  exec 8>"${dir}/.lock"
+  flock -w 3600 8 || die "別のバックアップか復元の試験が 1 時間以上終わりません"
+}

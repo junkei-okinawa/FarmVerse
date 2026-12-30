@@ -7,6 +7,7 @@ ThinkPad の実機、本物の docker と Grafana では未確認。
       uv run --no-project --with pytest pytest deploy/host/tests/test_backup.py
 """
 
+import fcntl
 import os
 import shutil
 import socket
@@ -51,6 +52,21 @@ if rest[0] == "rm":
 assert rest[0] == "influx", rest
 os.makedirs(ROOT + "/container/tmp", exist_ok=True)
 sys.exit(subprocess.call([%(influx)r, *map(inside, rest[1:])]))
+'''
+
+
+# flock -n <fd> と flock -w <秒> <fd> だけを持つ代わりのコマンド
+FAKE_FLOCK = '''#!%s
+import fcntl, sys, time
+fd = int(sys.argv[-1])
+deadline = time.time() + (float(sys.argv[2]) if sys.argv[1] == "-w" else 0)
+while True:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); sys.exit(0)
+    except BlockingIOError:
+        if time.time() >= deadline:
+            sys.exit(1)
+        time.sleep(0.1)
 '''
 
 
@@ -109,7 +125,7 @@ def env():
         FAKE_DOCKER % {"python": sys.executable, "root": str(root), "influx": INFLUX}
     )
     (bin_dir / "flock").write_text(
-        f"#!{sys.executable}\nimport fcntl\nfcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+        FAKE_FLOCK % sys.executable
     )
     for f in bin_dir.iterdir():
         f.chmod(0o755)
@@ -120,6 +136,7 @@ def env():
         for old in ("/etc/farmverse", "/usr/local/lib/farmverse", "/var/backups/farmverse"):
             text = text.replace(f'"{old}', f'"{root}{old}')
         text = text.replace("export PATH=", f"export PATH={bin_dir}:")
+        text = text.replace("flock -w 3600", "flock -w 1")
         text = text.replace("MARGIN_KB=$((2 * 1024 * 1024))", "MARGIN_KB=1024")
         target = root / ("usr/local/lib/farmverse" if name.endswith(".sh") else ".") / name
         target.write_text(text)
@@ -229,6 +246,19 @@ def test_restore_test_fails_on_empty_data(env):
     r = env.run("farmverse-restore-test", "stg")
     assert r.returncode == 1, r.stdout + r.stderr
     assert "件数が 0" in r.stdout
+
+
+@pytest.mark.parametrize("script", ["farmverse-backup", "farmverse-restore-test"])
+def test_waits_for_the_shared_disk_lock(env, script):
+    assert env.run("farmverse-backup", "stg").returncode == 0
+    before = env.generations()
+    with open(env.backups.parent / ".lock", "w") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        time.sleep(1.1)
+        r = env.run(script, "stg")
+    assert r.returncode == 1
+    assert "1 時間以上" in r.stderr
+    assert env.generations() == before
 
 
 def test_second_run_links_images_and_keeps_seven(env):

@@ -42,6 +42,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+lock_disk
 # stg と prod は同じディスク。コンテナへの写しと展開後のデータで、圧縮した大きさの数倍が要る
 INFLUX_VOLUME="$(docker volume inspect -f '{{.Mountpoint}}' "farmverse-${ENV_NAME}_influxdb-data")" || die "InfluxDB のボリュームがありません"
 need=$(($(size_kb "$SRC/influx") * 6 + MARGIN_KB))

@@ -37,6 +37,7 @@ IMAGES="$(get_value "$ENV_FILE" FV_IMAGE_DIR)"
 mkdir -p "$DEST"
 exec 9>"${DEST}/.lock"
 flock -n 9 || die "別のバックアップが実行中です"
+lock_disk
 # 前に途中で止まった分を消す
 for d in "${DEST:?}"/*.partial; do
   [[ -d "$d" ]] && rm -rf "${d:?}"
