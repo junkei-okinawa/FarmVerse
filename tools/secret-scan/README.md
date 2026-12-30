@@ -25,7 +25,9 @@ tools/secret-scan/scan.sh commits origin/develop..HEAD
 
 ## 限界
 
-- フックは `git push --no-verify` で飛ばせる。`.githooks` のないブランチをチェックアウトしている間も動かない。CI と併用する
+- フックは `git push --no-verify` で飛ばせる。`.githooks` のないブランチをチェックアウトしている間も動かない
+- CI の検査は、`.github/workflows/secret-scan.yml` があるときだけ動く (ワークフローは junkei が反映する)
+- コミットメッセージ、タグの注記、PR や issue の本文は調べない
 - 規則にない形の秘密、画像などのバイナリ、サブモジュールの中は見つけられない
 
 ## テスト

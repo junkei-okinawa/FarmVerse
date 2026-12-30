@@ -14,7 +14,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 FAKE = "Kf93" + "mQz7" + "Lp2xVb"
-WIFI = f'wifi_password = "{FAKE}"\n'
+
+
+def wifi(value):
+    return f'wifi_password = "{value}"\n'
+
+
+WIFI = wifi(FAKE)
 
 
 def sh(cwd, *args, **kw):
@@ -61,6 +67,13 @@ def assert_found(r):
         ("cfg.toml", WIFI),
         ("app.env", f"GRAFANA_ADMIN_PASSWORD={FAKE}\n"),
         ("app.json", f'{{"INFLUXDB_TOKEN": "{FAKE}"}}\n'),
+        ("dollar.toml", wifi("$ecret" + FAKE)),
+        ("your.toml", wifi("your-" + FAKE)),
+        ("default.env", f"WIFI_PASSWORD=${{WIFI_PASSWORD:-{FAKE}}}\n"),
+        ("config.rs", f'    #[default("{FAKE}")]\n    wifi_password: &\'static str,\n'),
+        ("const.rs", f'const WIFI_PASSWORD: &str = "{FAKE}";\n'),
+        ("config.h", f'#define WIFI_PASSWORD "{FAKE}"\n'),
+        ("app.service", f"Environment=INFLUXDB_TOKEN={FAKE}\n"),
         ("allowed.toml", WIFI.rstrip() + "  # gitleaks:" + "allow\n"),
     ],
 )
@@ -79,6 +92,11 @@ def test_placeholders_pass(repo):
     )
     r = scan(repo, "tree")
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_copy_failure_is_not_reported_as_a_finding(repo):
+    (repo / "README.md").chmod(0)
+    assert scan(repo, "tree").returncode == 2
 
 
 def test_untracked_files_are_not_read(repo):

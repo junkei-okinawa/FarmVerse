@@ -60,9 +60,8 @@ case "${1:-}" in
     mkdir "$WORK/tree"
     git -C "$ROOT" ls-files -z | while IFS= read -r -d '' f; do
       [[ -f "$ROOT/$f" && ! -L "$ROOT/$f" ]] || continue
-      mkdir -p "$WORK/tree/$(dirname "$f")"
-      cp "$ROOT/$f" "$WORK/tree/$f"
-    done
+      mkdir -p "$WORK/tree/$(dirname "$f")" && cp "$ROOT/$f" "$WORK/tree/$f" || fail "作業ツリーを写せません: $f"
+    done || fail "作業ツリーを写せません"
     cd "$WORK/tree"
     run dir .
     ;;
