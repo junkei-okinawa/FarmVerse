@@ -27,7 +27,10 @@ sudo install -m 640 -o root -g grafana "${ENV_FILE}" "${FARMVERSE_ENV_DST}"
 
 echo "==> ${PROVISIONING_DST} に alerting 設定を配置"
 sudo mkdir -p "${PROVISIONING_DST}"
-sudo cp "${PROVISIONING_SRC}"/*.yaml "${PROVISIONING_DST}/"
+# backup-rules.yaml は ThinkPad 用。Pi には farmverse-backup がないので、配ると鳴り続ける
+for f in "${PROVISIONING_SRC}"/*.yaml; do
+  [[ "$(basename "$f")" == backup-rules.yaml ]] || sudo cp "$f" "${PROVISIONING_DST}/"
+done
 sudo chown root:grafana "${PROVISIONING_DST}"/*.yaml
 
 echo "==> grafana-server を再起動"

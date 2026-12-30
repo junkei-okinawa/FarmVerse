@@ -24,7 +24,6 @@ services:
     volumes:
       - influxdb-data:/var/lib/influxdb2
       - influxdb-config:/etc/influxdb2
-      - /srv/farmverse/${FV_ENV}/backups:/backups
     healthcheck:
       test: ["CMD", "influx", "ping"]
       interval: 10s

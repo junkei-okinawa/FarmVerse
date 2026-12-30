@@ -75,7 +75,7 @@ influx_cli() { INFLUX_TOKEN="$ADMIN_TOKEN" compose exec -T -e INFLUX_TOKEN influ
 bucket_id() { influx_cli bucket list --org "$ORG" --name "$1" --hide-headers | awk '{print $1}'; }
 
 BUCKET_ID="$(bucket_id "$BUCKET")" || {
-  echo "InfluxDB に接続できないか、INFLUX_ADMIN_TOKEN が無効です (restore --full のあとは、移行元の全権限トークンに差し替える)" >&2
+  echo "InfluxDB に接続できないか、INFLUX_ADMIN_TOKEN が無効です (restore --full のあとは、移行元の operator トークンに差し替える)" >&2
   exit 1
 }
 [[ -n "$BUCKET_ID" ]] || { echo "bucket ${BUCKET} が見つかりません" >&2; exit 1; }

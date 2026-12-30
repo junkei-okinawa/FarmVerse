@@ -1,0 +1,10 @@
+[Unit]
+Description=FarmVerse backup (%i) daily
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# 電源が切れていて実行できなかった分は、起動後に取る
+Persistent=true
+
+[Install]
+WantedBy=timers.target

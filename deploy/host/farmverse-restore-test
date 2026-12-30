@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# バックアップを stg の別名の bucket に復元して、件数と最新の時刻を比べる (/usr/local/sbin/farmverse-restore-test)。
+# 今あるデータは書き換えない。`influx restore --full` は使わない。
+#
+#   sudo farmverse-restore-test <prod|stg> [世代の名前]   # 世代を省くと最新
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+
+SOURCE_ENV="${1:-}"
+case "$SOURCE_ENV" in prod|stg) ;; *) echo "usage: farmverse-restore-test <prod|stg> [世代]" >&2; exit 2 ;; esac
+# 復元先は stg だけ
+ENV_NAME=stg
+
+# shellcheck source=lib.sh
+. "/usr/local/lib/farmverse/lib.sh"
+# shellcheck source=backup-lib.sh
+. "/usr/local/lib/farmverse/backup-lib.sh"
+
+DEST="/var/backups/farmverse/${SOURCE_ENV}"
+GEN="${2:-}"
+if [[ -z "$GEN" ]]; then
+  for d in "$DEST"/2*; do
+    [[ -d "$d" && "$d" != *.partial ]] && GEN="$(basename "$d")"
+  done
+fi
+[[ "$GEN" =~ ^[0-9]{8}T[0-9]{6}Z$ && -d "$DEST/$GEN" ]] || die "バックアップがありません: ${DEST}/${GEN}"
+SRC="$DEST/$GEN"
+
+ORG="$(get_value "$ENV_FILE" INFLUXDB_ORG)"
+BUCKET="$(get_value "$SRC/manifest" BUCKET)"
+TEST_BUCKET="restore-test-${GEN}"
+CONTAINER_TMP="/tmp/farmverse-restore-${GEN}"
+
+created=0
+cleanup() {
+  # この試験で作った bucket と作業ファイルだけを消す
+  if ((created)); then
+    influx_cli bucket delete --org "$ORG" --name "$TEST_BUCKET" >/dev/null || echo "bucket ${TEST_BUCKET} を消せません。手で消してください" >&2
+  fi
+  compose exec -T influxdb rm -rf "${CONTAINER_TMP:?}" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+lock_disk
+# stg と prod は同じディスク。コンテナへの写しと展開後のデータで、圧縮した大きさの数倍が要る
+INFLUX_VOLUME="$(docker volume inspect -f '{{.Mountpoint}}' "farmverse-${ENV_NAME}_influxdb-data")" || die "InfluxDB のボリュームがありません"
+need=$(($(size_kb "$SRC/influx") * 6 + MARGIN_KB))
+free="$(free_kb "$INFLUX_VOLUME")"
+((free >= need)) || die "空き容量が足りません (必要 ${need} KB、空き ${free} KB)。何もしていません"
+
+echo "==> ${SOURCE_ENV} の ${GEN} を、stg の bucket ${TEST_BUCKET} に復元"
+compose cp "$SRC/influx/." "influxdb:${CONTAINER_TMP}" >/dev/null
+created=1 # 途中で失敗しても、作りかけの bucket を消す
+influx_cli restore "$CONTAINER_TMP" --org "$ORG" --bucket "$BUCKET" --new-bucket "$TEST_BUCKET" >/dev/null
+
+failed=0
+check() { # check <名前> <期待> <実際>
+  if [[ "$2" == "$3" ]]; then echo "  [OK] $1: $3"; else echo "  [NG] $1: 期待 $2、実際 $3"; failed=1; fi
+}
+STATS="$(bucket_stats "$TEST_BUCKET" "$(get_value "$SRC/manifest" STOP)")" || die "復元した bucket に問い合わせできません"
+check "件数" "$(get_value "$SRC/manifest" COUNT)" "${STATS% *}"
+# 0 件どうしが一致しても、復元できることは確かめられていない
+[[ "${STATS% *}" != 0 ]] || { echo "  [NG] 件数が 0 です。バックアップの中身を確かめられません"; failed=1; }
+check "最新の時刻" "$(get_value "$SRC/manifest" LAST)" "${STATS#* }"
+check "画像の件数" "$(get_value "$SRC/manifest" IMAGE_FILES)" "$(find "$SRC/images" -type f | wc -l | tr -d ' ')"
+check "Grafana の DB" ok "$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(f"file:{sys.argv[1]}?mode=ro",uri=True).execute("PRAGMA integrity_check").fetchone()[0])' "$SRC/grafana.db")"
+echo "  [--] etc.tar.gpg は、秘密鍵のある機器で復号して確かめる (ThinkPad には秘密鍵を置かない)"
+((failed == 0)) || die "復元の試験に失敗しました"
+echo "復元の試験が通りました"

@@ -1,0 +1,54 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: farmverse-backup
+    folder: FarmVerse Alerts
+    interval: 5m
+    rules:
+      - uid: farmverse-backup-missing
+        title: "Backup: no success for 26h"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 93600
+              to: 0
+            datasourceUid: delv604pnzxmoc
+            model:
+              refId: A
+              intervalMs: 60000
+              maxDataPoints: 43200
+              query: |
+                // farmverse-backup が成功のたびに 1 点を書く。評価の間隔を足して 26 時間以内に通知する
+                from(bucket: "balcony")
+                  |> range(start: -25h45m)
+                  |> filter(fn: (r) => r._measurement == "farmverse_backup" and r._field == "success")
+                  |> group()
+                  |> count()
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              refId: C
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+        # 1 件もなければ結果が空になるので、データなしも通知する
+        noDataState: Alerting
+        execErrState: Alerting
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "26 時間、バックアップが成功していません"
