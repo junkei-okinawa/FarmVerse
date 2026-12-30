@@ -39,3 +39,9 @@ idf_component.yml               @junkei-okinawa
 
 # PR をレビューする道具 (develop にある版が動くので、変更は承認が必須)
 /tools/pr-review/           @junkei-okinawa
+
+# 秘密情報の検査 (緩めると漏れが通るので、変更は承認が必須)
+/tools/secret-scan/             @junkei-okinawa
+/.githooks/                     @junkei-okinawa
+.gitleaks.toml                  @junkei-okinawa
+.gitleaksignore                 @junkei-okinawa

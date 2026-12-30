@@ -1,0 +1,43 @@
+# 秘密情報の検査の規則 (SECURITY.md T5)。gitleaks の標準の規則に、FarmVerse の書き方を足す。
+title = "FarmVerse"
+
+[extend]
+useDefault = true
+
+# cfg.toml やコードの `wifi_password = "..."` の形 (Wi-Fi のパスワードは 8 文字以上)
+[[rules]]
+id = "farmverse-quoted-secret"
+description = "引用符で書いたパスワードやトークン"
+regex = '''(?i)[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)["']?\s*[:=]\s*["']([^"'\r\n]{8,})["']'''
+secretGroup = 1
+
+# env ファイルの `GRAFANA_ADMIN_PASSWORD=...` の形
+[[rules]]
+id = "farmverse-env-secret"
+description = "env に直接書いたパスワードやトークン"
+regex = '''(?m)^[ \t]*(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|PASSPHRASE|TOKEN|SECRET|API_KEY|WEBHOOK_URL)[A-Z0-9_]*=([^\s"'$#<][^\s]{7,})'''
+secretGroup = 1
+
+# 雛形のダミー値と、変数の参照は通す
+[[allowlists]]
+description = "ダミー値と変数の参照"
+regexTarget = "secret"
+regexes = [
+  '''^\*{3}.*\*{3}$''',
+  '''^<[^<>]*>$''',
+  '''(?i)^your[_\- ]''',
+  '''^\$\{?[A-Za-z_(]''',
+  '''^\{\{?[^{}]*\}?\}$''',
+  # テストの固定のダミー値 (この形だけ)
+  '''^test[_-](?:token|password|secret|key)$''',
+  # Slack の雛形 (XXX/YYY/ZZZ の形)
+  '''^https://hooks\.slack\.com/services/[XYZxyz]+/[XYZxyz]+/[XYZxyz]+$''',
+]
+
+[[allowlists]]
+description = "公開しているファイルのチェックサム (過去の履歴)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^power/river_ble_mpy/host/fetch_ha_ef_ble\.py$''']
+regexTarget = "line"
+regexes = ['''KEYDATA_SHA256''']

@@ -1,0 +1,35 @@
+# 秘密情報の検査 (T5)
+
+公開リポジトリに秘密情報が入らないように、[gitleaks](https://github.com/gitleaks/gitleaks) で調べる。版と SHA-256 は `scan.sh` で固定している。
+
+## 使い方
+
+clone ごとに 1 回、push の前の検査を有効にする。
+
+```bash
+git config core.hooksPath .githooks
+```
+
+手で調べるとき:
+
+```bash
+tools/secret-scan/scan.sh tree
+tools/secret-scan/scan.sh commits origin/develop..HEAD
+```
+
+## 引っかかったとき
+
+- **本物の秘密情報:** push しない。push 済みなら、**まず無効にして再発行する** (SECURITY.md §4)
+- **ダミー値:** `***YOUR TOKEN***`、`<...>`、`your_...`、`${...}` の形にする
+- それでも誤検知なら、`.gitleaks.toml` の許可を狭い条件で足す (junkei の承認が必須)。行末の `gitleaks:allow` は無効にしている
+
+## 限界
+
+- フックは `git push --no-verify` で飛ばせる。`.githooks` のないブランチをチェックアウトしている間も動かない。CI と併用する
+- 規則にない形の秘密、画像などのバイナリ、サブモジュールの中は見つけられない
+
+## テスト
+
+```bash
+uv run --no-project --with pytest pytest tools/secret-scan
+```
