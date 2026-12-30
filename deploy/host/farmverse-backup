@@ -54,7 +54,8 @@ for d in "$DEST"/2*; do
 done
 
 step "空き容量を確認"
-need=$(($(size_kb "$INFLUX_VOLUME") + $(size_kb "$GRAFANA_DB") + MARGIN_KB))
+# influx backup はコンテナの /tmp にも一時コピーを作るので、InfluxDB の分は 2 倍を見込む
+need=$((2 * $(size_kb "$INFLUX_VOLUME") + $(size_kb "$GRAFANA_DB") + MARGIN_KB))
 # 画像は前の世代と同じファイルをハードリンクにするので、全量が要るのは初回だけ
 [[ -n "$previous" ]] || need=$((need + $(size_kb "$IMAGES")))
 free="$(free_kb "$DEST")"
@@ -78,6 +79,8 @@ STOP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 STATS="$(bucket_stats "$BUCKET" "$STOP")" || die "InfluxDB に問い合わせできません"
 influx_cli backup "$CONTAINER_TMP" >/dev/null
 compose cp "influxdb:${CONTAINER_TMP}/." "$WORK/influx" >/dev/null
+# 画像を写す間に使う容量を減らすため、一時コピーはすぐに消す (失敗したときは cleanup が消す)
+compose exec -T influxdb rm -rf "${CONTAINER_TMP:?}"
 [[ -n "$(find "$WORK/influx" -name '*.manifest' -print)" ]] || die "InfluxDB のバックアップに manifest がありません"
 
 step "Grafana"
