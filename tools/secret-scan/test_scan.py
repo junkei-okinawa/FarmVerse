@@ -103,6 +103,21 @@ def test_two_secrets_on_one_line_are_not_printed(repo):
             assert part not in r.stdout + r.stderr
 
 
+def test_every_leaked_version_is_listed(repo):
+    base = git(repo, "rev-parse", "HEAD")
+    commit(repo, "a.toml", WIFI)
+    commit(repo, "a.toml", "\n")
+    commit(repo, "a.toml", "# x\n")
+    commit(repo, "b.toml", WIFI)
+    commit(repo, "b.toml", "\n")
+    # b.toml の秘密の版が、a.toml の秘密の版より後の層になるようにする
+    commit(repo, "b.toml", wifi(FAKE + "2"))
+    r = scan(repo, "commits", f"{base}..HEAD")
+    assert_found(r)
+    assert "a.toml" in r.stdout and "b.toml" in r.stdout
+    assert r.stdout.count("RuleID:") >= 3
+
+
 def test_placeholders_pass(repo):
     commit(
         repo,

@@ -29,6 +29,7 @@ tools/secret-scan/scan.sh commits origin/develop..HEAD
 
 ## 限界
 
+- バッククォート、`=`、`["` の直後に書いた `NAME=値` は、env の形の規則では見つけられない
 - **フックを有効にしていない clone では、何も表示せずに push が通る。** `git config core.hooksPath` が `.githooks` を返すかを確かめる
 - PR のマージ先を後から変えても、CI の検査は走り直さない
 - フックは `git push --no-verify` で飛ばせる。`.githooks` のないブランチをチェックアウトしている間も動かない

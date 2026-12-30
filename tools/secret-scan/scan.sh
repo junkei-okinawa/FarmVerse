@@ -29,11 +29,11 @@ ROOT="$(git rev-parse --show-toplevel)" || fail "Git の作業ツリーで実行
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/farmverse/gitleaks-${VERSION}-${ASSET}"
 ARCHIVE="$CACHE/gitleaks.tar.gz"
 if [[ ! -f "$ARCHIVE" ]]; then
-  mkdir -p "$CACHE"
+  mkdir -p "$CACHE" || fail "キャッシュを作れません: $CACHE"
   curl -fsSL --retry 3 -o "$ARCHIVE.tmp" \
     "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_${ASSET}.tar.gz" \
     || fail "gitleaks を取得できません"
-  mv "$ARCHIVE.tmp" "$ARCHIVE"
+  mv "$ARCHIVE.tmp" "$ARCHIVE" || fail "取得物を置けません: $ARCHIVE"
 fi
 # 取得済みのものも毎回照合し、照合した書庫から取り出して実行する
 [[ "$(sha256 "$ARCHIVE")" == "$SHA256" ]] || fail "SHA-256 が一致しません: $ARCHIVE (消してやり直してください)"
@@ -49,12 +49,14 @@ printf '%s\n' '{{range .}}RuleID: {{.RuleID}}' 'File:   {{.File}}' 'Line:   {{.S
   || fail "出力の形式を書けません"
 OPTS=(--report-format template --report-template "$WORK/report.tmpl" --report-path "$WORK/report.txt" --config "$ROOT/.gitleaks.toml" --redact=100 --no-banner --exit-code "$FOUND" --ignore-gitleaks-allow)
 
+found=0
+# 該当があっても続ける (漏れた値をすべて一覧にする)。実行の失敗は、すぐに終わる
 run() {
   local status=0
   "$WORK/gitleaks" "$@" "${OPTS[@]}" || status=$?
   case "$status" in
     0) ;;
-    "$FOUND") cat "$WORK/report.txt"; echo "secret-scan: 秘密情報らしい文字列があります (上の File と Line を確認。tools/secret-scan/README.md)" >&2; exit 1 ;;
+    "$FOUND") cat "$WORK/report.txt"; found=1 ;;
     *) fail "検査に失敗しました (gitleaks の終了コード $status)" ;;
   esac
 }
@@ -106,3 +108,8 @@ case "${1:-}" in
     ;;
   *) fail "usage: scan.sh tree | commits <rev>..." ;;
 esac
+
+if [[ "$found" -ne 0 ]]; then
+  echo "secret-scan: 秘密情報らしい文字列があります (上の File と Line を確認。tools/secret-scan/README.md)" >&2
+  exit 1
+fi
