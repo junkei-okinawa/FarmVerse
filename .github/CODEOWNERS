@@ -45,3 +45,6 @@ idf_component.yml               @junkei-okinawa
 /.githooks/                     @junkei-okinawa
 .gitleaks.toml                  @junkei-okinawa
 .gitleaksignore                 @junkei-okinawa
+
+# 開発用の VM (ホストとの境界を決める定義)
+/tools/dev-vm/                  @junkei-okinawa
