@@ -51,12 +51,23 @@ def test_verify_fails_closed():
     assert ci.failures({})
 
 
+def test_workflow_copy_is_identical():
+    applied = ROOT / ".github/workflows/required.yml"
+    if not applied.exists():
+        pytest.skip("ワークフローは junkei が反映する")
+    assert applied.read_bytes() == (HERE / "required.yml").read_bytes()
+
+
 @pytest.mark.parametrize("path", [HERE / "required.yml", ROOT / ".github/workflows/required.yml"])
 def test_workflow_matches_suites(path):
+    """ジョブ・needs・outputs・if が SUITES と対応していること。"""
     if not path.exists():
         pytest.skip("ワークフローは junkei が反映する")
     text = path.read_text(encoding="utf-8")
     jobs = set(re.findall(r"^  (\w+):$", text.split("\njobs:\n")[1], re.M))
     assert jobs == set(ci.SUITES) | {"select", "required"}
+    for name in ci.SUITES:
+        assert f"      {name}: ${{{{ steps.select.outputs.{name} }}}}\n" in text
+        assert f"  {name}:\n    needs: select\n    if: needs.select.outputs.{name} == 'true'\n" in text
     listed = re.search(r"^    needs: \[(.+)\]$", text, re.M).group(1).split(", ")
     assert set(listed) == set(ci.SUITES) | {"select"}

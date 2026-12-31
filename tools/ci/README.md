@@ -1,6 +1,13 @@
 # 必須チェック (#73)
 
-全 PR で起動し、変更のある部分のテストだけを動かす。ruleset で必須にするのは `required` の 1 つだけ。
+全 PR で起動し、変更のある部分のテストだけを動かす。テストの必須チェックは `required` の 1 つ。秘密情報の検査は別なので、ruleset では `secret-scan` も必須にする。
+
+## ruleset の設定 (junkei)
+
+1. このワークフローが `develop` に入ったら、`develop` で `required` と `secret-scan` を必須にする
+2. `staging`・`main` に入ったら、その 2 つのブランチにも広げる。ワークフローがないうちに必須にすると、hotfix が待ちのままになる
+
+2 が終わるまで、#73 は閉じない。
 
 ```mermaid
 flowchart TB
@@ -16,7 +23,7 @@ App は `.github/workflows/` を push できないので、`required.yml` は ju
 cp tools/ci/required.yml .github/workflows/required.yml
 ```
 
-`required.yml` を直すときは、2 つを同じ内容にする。
+`tools/ci/required.yml` を直した PR には、マージ前に junkei がコピーのコミットを足す。2 つの内容が違うと、テストが失敗する。
 
 ## テストを足すとき
 
@@ -25,6 +32,7 @@ cp tools/ci/required.yml .github/workflows/required.yml
 ## 限界
 
 - `deploy/host/tests/test_backup.py` の InfluxDB を使う 13 件は、CI では省略される。開発用の VM (`tools/dev-vm/`) か、手元で確かめる
+- `devices/xiao_esp32s3_sense` は `run_tests.sh` が動かすモジュールだけを確かめる。`app_controller` は依存が要るため省略され、失敗にもならない
 - ビルドが ESP32 の環境を要る部分 (機体のファームウェア全体) は、確かめていない
 - `devices/` の `Cargo.lock` は固定していないので、依存の更新で突然失敗することがある (SECURITY.md T8)
 

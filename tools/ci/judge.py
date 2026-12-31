@@ -18,6 +18,10 @@ SUITES = {
     "xiao_s3_sense": ("devices/xiao_esp32s3_sense/",),
     "usb_cdc_receiver": ("server/usb_cdc_receiver/",),
     "m5stack_frame": ("devices/m5stack_unit_cam/",),
+    "espnow_sender": ("devices/espnow_test_sender/",),
+    "ina226_core": ("devices/ina226_power_monitor/",),
+    "xiao_c6_temp": ("devices/xiao_esp32c6_temp_sensor/",),
+    "xiao_s3_temp": ("devices/xiao_esp32s3_temp_sensor/",),
 }
 # 判定の仕組みが変わったら、全部動かす
 ALL = ("tools/ci/", ".github/workflows/required.yml")

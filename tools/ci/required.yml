@@ -1,5 +1,5 @@
 # 必須チェック (#73)。全 PR で起動し、変更のある部分のテストだけを動かす。
-# ruleset で必須にするのは required の 1 つだけ。テストを足すときは tools/ci/README.md を読む。
+# ruleset では required と secret-scan を必須にする。テストを足すときは tools/ci/README.md を読む。
 name: required
 on:
   pull_request:
@@ -18,6 +18,10 @@ jobs:
       xiao_s3_sense: ${{ steps.select.outputs.xiao_s3_sense }}
       usb_cdc_receiver: ${{ steps.select.outputs.usb_cdc_receiver }}
       m5stack_frame: ${{ steps.select.outputs.m5stack_frame }}
+      espnow_sender: ${{ steps.select.outputs.espnow_sender }}
+      ina226_core: ${{ steps.select.outputs.ina226_core }}
+      xiao_c6_temp: ${{ steps.select.outputs.xiao_c6_temp }}
+      xiao_s3_temp: ${{ steps.select.outputs.xiao_s3_temp }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -122,8 +126,64 @@ jobs:
       - run: |
           cd devices/m5stack_unit_cam/host_frame_tests && cargo test --target "$(rustc -vV | awk '/^host/{print $2}')"
 
+  espnow_sender:
+    needs: select
+    if: needs.select.outputs.espnow_sender == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable # 機体の rust-toolchain (esp) はランナーにない
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          cd devices/espnow_test_sender && cargo test --lib --target "$(rustc -vV | awk '/^host/{print $2}')"
+
+  ina226_core:
+    needs: select
+    if: needs.select.outputs.ina226_core == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable # 機体の rust-toolchain (esp) はランナーにない
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          cd devices/ina226_power_monitor && cargo test --manifest-path crates/power_monitor_core/Cargo.toml --target "$(rustc -vV | awk '/^host/{print $2}')"
+
+  xiao_c6_temp:
+    needs: select
+    if: needs.select.outputs.xiao_c6_temp == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable # 機体の rust-toolchain (esp) はランナーにない
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          cd devices/xiao_esp32c6_temp_sensor && cargo test --lib --target "$(rustc -vV | awk '/^host/{print $2}')"
+
+  xiao_s3_temp:
+    needs: select
+    if: needs.select.outputs.xiao_s3_temp == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable # 機体の rust-toolchain (esp) はランナーにない
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          cd devices/xiao_esp32s3_temp_sensor && cargo test --lib --target "$(rustc -vV | awk '/^host/{print $2}')"
+
   required:
-    needs: [select, sensor_data_reciver, switchbot_ble, deploy, pr_review, xiao_s3_sense, usb_cdc_receiver, m5stack_frame]
+    needs: [select, sensor_data_reciver, switchbot_ble, deploy, pr_review, xiao_s3_sense, usb_cdc_receiver, m5stack_frame, espnow_sender, ina226_core, xiao_c6_temp, xiao_s3_temp]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
