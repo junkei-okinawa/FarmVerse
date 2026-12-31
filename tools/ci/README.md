@@ -34,7 +34,7 @@ cp tools/ci/required.yml .github/workflows/required.yml
 - `deploy/host/tests/test_backup.py` の InfluxDB を使う 13 件は、CI では省略される。開発用の VM (`tools/dev-vm/`) か、手元で確かめる
 - `devices/xiao_esp32s3_sense` は `run_tests.sh` が動かすモジュールだけを確かめる。`app_controller` は依存が要るため省略され、失敗にもならない
 - ビルドが ESP32 の環境を要る部分 (機体のファームウェア全体) は、確かめていない
-- `devices/` の `Cargo.lock` は固定していないので、依存の更新で突然失敗することがある (SECURITY.md T8)
+- `devices/` (`m5stack_unit_cam` の本体を除く) と `server/usb_cdc_receiver` の `Cargo.lock` は固定していないので、依存の更新で突然失敗することがある (SECURITY.md T8)
 
 ## 手元で確かめる
 

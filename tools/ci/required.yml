@@ -4,6 +4,8 @@ name: required
 on:
   pull_request:
     branches: [main, develop, staging]
+    # edited: マージ先を変えたときにも動かし直す。題名や本文の編集でも動く (省略は合格とみなされうるので、絞らない)
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
 jobs:
