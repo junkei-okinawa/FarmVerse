@@ -71,3 +71,8 @@ def test_workflow_matches_suites(path):
         assert f"  {name}:\n    needs: select\n    if: needs.select.outputs.{name} == 'true'\n" in text
     listed = re.search(r"^    needs: \[(.+)\]$", text, re.M).group(1).split(", ")
     assert set(listed) == set(ci.SUITES) | {"select"}
+    # always() がないと、省略されたテストがあるだけで required ごと省略され、判定が動かない
+    required = text.split("\n  required:\n")[1]
+    for line in ("    if: always()\n", "          NEEDS: ${{ toJSON(needs) }}\n",
+                 "        run: python3 tools/ci/judge.py verify\n"):
+        assert line in required

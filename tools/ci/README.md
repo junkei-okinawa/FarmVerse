@@ -7,7 +7,10 @@
 1. このワークフローが `develop` に入ったら、`develop` で `required` と `secret-scan` を必須にする
 2. `staging`・`main` に入ったら、その 2 つのブランチにも広げる。ワークフローがないうちに必須にすると、hotfix が待ちのままになる
 
-2 が終わるまで、#73 は閉じない。
+#73 は、2 のあとに次の 2 つが終わるまで閉じない。
+
+- 失敗する試しの PR がマージできないことを、junkei が確かめる
+- `SECURITY.md` の T2 の状態を、別の PR で直す
 
 ```mermaid
 flowchart TB
