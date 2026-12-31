@@ -1,0 +1,137 @@
+# 必須チェック (#73)。全 PR で起動し、変更のある部分のテストだけを動かす。
+# ruleset で必須にするのは required の 1 つだけ。テストを足すときは tools/ci/README.md を読む。
+name: required
+on:
+  pull_request:
+    branches: [main, develop, staging]
+permissions:
+  contents: read
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sensor_data_reciver: ${{ steps.select.outputs.sensor_data_reciver }}
+      switchbot_ble: ${{ steps.select.outputs.switchbot_ble }}
+      deploy: ${{ steps.select.outputs.deploy }}
+      pr_review: ${{ steps.select.outputs.pr_review }}
+      xiao_s3_sense: ${{ steps.select.outputs.xiao_s3_sense }}
+      usb_cdc_receiver: ${{ steps.select.outputs.usb_cdc_receiver }}
+      m5stack_frame: ${{ steps.select.outputs.m5stack_frame }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 判定のテスト
+        run: pipx run uv==0.14.0 run --no-project --python 3.11 --with pytest==8.4.2 pytest tools/ci
+      - name: 動かすテストを選ぶ
+        id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/ci/judge.py select "$BASE" "$HEAD_SHA"
+
+  sensor_data_reciver:
+    needs: select
+    if: needs.select.outputs.sensor_data_reciver == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          cd server/sensor_data_reciver && pipx run uv==0.14.0 sync --locked --all-extras --dev --python 3.11 && pipx run uv==0.14.0 run --no-sync pytest tests
+
+  switchbot_ble:
+    needs: select
+    if: needs.select.outputs.switchbot_ble == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          cd server/switchbot_ble && pipx run uv==0.14.0 sync --locked --all-extras --dev --python 3.12 && pipx run uv==0.14.0 run --no-sync pytest tests
+
+  deploy:
+    needs: select
+    if: needs.select.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          pipx run uv==0.14.0 run --no-project --python 3.11 --with pytest==8.4.2 pytest deploy/host/tests
+
+  pr_review:
+    needs: select
+    if: needs.select.outputs.pr_review == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          pipx run uv==0.14.0 run --no-project --python 3.11 --with pytest==8.4.2 pytest tools/pr-review
+
+  xiao_s3_sense:
+    needs: select
+    if: needs.select.outputs.xiao_s3_sense == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable # 機体の rust-toolchain (esp) はランナーにない
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          cd devices/xiao_esp32s3_sense && bash run_tests.sh
+
+  usb_cdc_receiver:
+    needs: select
+    if: needs.select.outputs.usb_cdc_receiver == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable # 機体の rust-toolchain (esp) はランナーにない
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          cd server/usb_cdc_receiver && bash run_tests.sh
+
+  m5stack_frame:
+    needs: select
+    if: needs.select.outputs.m5stack_frame == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable # 機体の rust-toolchain (esp) はランナーにない
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: |
+          cd devices/m5stack_unit_cam/host_frame_tests && cargo test --target "$(rustc -vV | awk '/^host/{print $2}')"
+
+  required:
+    needs: [select, sensor_data_reciver, switchbot_ble, deploy, pr_review, xiao_s3_sense, usb_cdc_receiver, m5stack_frame]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: 結果を確かめる
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 tools/ci/judge.py verify
