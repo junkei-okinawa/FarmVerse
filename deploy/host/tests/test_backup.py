@@ -1,6 +1,6 @@
 """farmverse-backup と farmverse-restore-test を、本物の InfluxDB と gpg で確かめる。
 
-docker だけを偽のコマンドにする (compose exec / cp を、手元の influx と cp に置き換える)。
+docker だけをダミーのコマンドにする (compose exec / cp を、手元の influx と cp に置き換える)。
 ThinkPad の実機、本物の docker と Grafana では未確認。
 
     FV_TEST_INFLUXD=/path/to/influxd FV_TEST_INFLUX=/path/to/influx \\

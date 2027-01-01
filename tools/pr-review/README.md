@@ -86,4 +86,4 @@ GitHub App `farmverse-claude-review` (Pull requests: Read and write、Contents: 
 cd tools/pr-review && uv run --python '>=3.11' python -m unittest
 ```
 
-偽の `gh`・`claude`・App を使う。実物で確かめたことは PR に書く。
+ダミーの `gh`・`claude`・App を使う。実物で確かめたことは PR に書く。

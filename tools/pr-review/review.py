@@ -260,7 +260,7 @@ def check_secrets(text, key_lines=()):
 
 
 def quiet(text):
-    """意図しない通知と、目印の偽装を防ぐ。"""
+    """意図しない通知と、目印のなりすましを防ぐ。"""
     return text.replace("@", "@\u200b").replace("<!--", "&lt;!--")
 
 
