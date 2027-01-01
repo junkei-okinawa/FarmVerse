@@ -64,7 +64,7 @@ flowchart TB
 | | 脅威 | 優先度 | 今の状態 | 次の対策 | なくなったと言える条件 |
 |---|---|---|---|---|---|
 | T1 | (電源の故障と誤った制御。[home-power へ移した](https://github.com/junkei-okinawa/home-power/blob/main/docs/SECURITY.md)) | — | — | — | — |
-| T2 | 自動マージや junkei の権限の流用で、承認なしに危険な変更が入る | **高** | Claude 用の GitHub App と、M1 Max の専用ユーザー `fvdev` を用意した。App は `main` の保護を迂回できない (ruleset の設定で確認)。CODEOWNERS の必須化は未設定。junkei のログインが残る端末からは、今も迂回できる | FarmVerse の作業を `fvdev` に移す。3 つのブランチを保護し、レビューの合否を必須のチェックにする ([RELEASE.md](RELEASE.md) §5) | App から承認・迂回・保護の変更ができないことを、試して確かめた |
+| T2 | 自動マージや junkei の権限の流用で、承認なしに危険な変更が入る | **高** | Claude 用の GitHub App と、M1 Max の専用ユーザー `fvdev` を用意し、作業を `fvdev` に移した。ruleset で、`main`・`develop`・`staging` は承認 1 件と CODEOWNERS の承認が必須。`develop` は `required` と `secret-scan` の通過も必須 ([#73](https://github.com/junkei-okinawa/FarmVerse/issues/73))。App は迂回できない (いずれも 2027-01-01 に GitHub API で読み取って確認)。`staging`・`main` の必須チェックは未設定。junkei の権限が使える端末からは、保護の設定を変えられる。App の操作が拒否されることは、試していない | `staging`・`main` にワークフローが入ったら、必須チェックを広げる。App から承認・迂回・保護の変更ができないことを試す。自動マージを始める前に、レビューの合否を必須のチェックにする ([RELEASE.md](RELEASE.md) §5) | App から承認・迂回・保護の変更ができないことを、試して確かめた |
 | T3 | AI エージェントが、外から来た文章の指示に従う、または調査のつもりで機器を動かす (2026-12-27: LAN を ping で調べたら、見張りがプラグを見つけて操作した) | **高** | ルールだけで対応 (§5) | 本番の機器と設定に触れる操作を、権限で止める。調査用に読み取り専用の経路を作る | 承認なしの操作が、ルールではなく仕組みで拒否される |
 | T4 | ThinkPad に入られる、または広すぎる権限を使われる | **高** | 鍵認証のみ・root 禁止・ファイアウォールを設計済み ([PR #51](https://github.com/junkei-okinawa/FarmVerse/pull/51)、未マージ)。レビューで、パスワードなしの sudo の範囲が広いと指摘されている | sudo を必要なコマンドだけに絞る。設定が効いているかを実機で確かめる | 許可したコマンド以外が拒否されることを、実機で確かめた |
 | T5 | 秘密情報が公開リポジトリに入る | **高** | GitHub の secret scanning と push protection は有効。ただし既知の形式のトークンが対象で、Wi-Fi のパスワードなどは見つからない | コミット前と CI で、gitleaks などの検査を行う | 試しに入れたダミーのパスワードが、push の前に止まった |
