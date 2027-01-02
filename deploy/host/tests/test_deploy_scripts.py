@@ -1,4 +1,4 @@
-"""deploy/host のシェルスクリプトのテスト。root の操作は偽のコマンドに置き換える (実機では未確認)。"""
+"""deploy/host のシェルスクリプトのテスト。root の操作はダミーのコマンドに置き換える (実機では未確認)。"""
 
 import io
 import subprocess
@@ -51,7 +51,7 @@ def test_write_delete_rules_covers_every_rule(tmp_path):
 
 @pytest.fixture
 def fake_deploy(tmp_path):
-    """farmverse-deploy の置き場所を tmp に変え、root の操作を偽のコマンドにする。"""
+    """farmverse-deploy の置き場所を tmp に変え、root の操作をダミーのコマンドにする。"""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = tmp_path / "calls.log"
