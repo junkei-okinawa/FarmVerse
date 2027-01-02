@@ -1,5 +1,7 @@
 # M5Stack Timer Camera (U082) 動作確認用ファームウェア
 
+> **電池に注意:** [電池の再開の条件](../../docs/4_DeviceBattery/README.md) を満たすまで、電池で動かさず、外付けの電池も充電元もつながない。内蔵の電池はない。電池をつないだ状態で **USB を挿すと充電される** (TP4057) ので、電池をつないだまま USB を挿さない。電池がなければ、USB で書き込んでよい。
+
 M5Stack Timer Camera (無印 U082) の実機確認用です。
 ピン配置は [M5Stack 公式ドキュメント](https://docs.m5stack.com/en/unit/timercam) に従っています。
 

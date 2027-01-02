@@ -1,5 +1,7 @@
 # XIAO ESP32S3 Sense - FarmVerse Streaming Camera Device
 
+> **電池をつなぐ前に:** 屋外の電池の機体は止めている。[電池の再開の条件](../../docs/4_DeviceBattery/README.md) を満たすまで、電池も充電元もつながない。
+
 ## 📋 概要
 
 FarmVerse農業監視システムの送信デバイス実装です。XIAO ESP32S3 Senseを使用してOV2640カメラで画像を撮影し、ESP-NOWプロトコルでストリーミング送信を行います。

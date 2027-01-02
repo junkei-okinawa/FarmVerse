@@ -1,5 +1,7 @@
 # XIAO ESP32-S3 温度センサー (DS18B20)
 
+> **電池をつなぐ前に:** 屋外の電池の機体は止めている。[電池の再開の条件](../../docs/4_DeviceBattery/README.md) を満たすまで、電池も充電元もつながない。
+
 XIAO ESP32-S3 + DS18B20 で 10 分ごとに温度を計測し、ESP-NOW で `usb_cdc_receiver` ゲートウェイに送信するモジュールです。
 
 ## 目的

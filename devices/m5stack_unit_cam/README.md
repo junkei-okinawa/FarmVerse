@@ -1,5 +1,7 @@
 # m5stack_unit_cam
 
+> **電池をつなぐ前に:** 屋外の電池の機体は止めている。[電池の再開の条件](../../docs/4_DeviceBattery/README.md) を満たすまで、電池も充電元もつながない。
+
 M5Stack Unit Cam (ESP32 + OV2640) 向けの送信ファームウェアです。  
 画像を ESP-NOW で分割送信し、最後に HASH/EOF フレームを送信します。
 
