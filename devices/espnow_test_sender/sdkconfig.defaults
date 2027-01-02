@@ -1,0 +1,10 @@
+# WiFi スタック含む余裕を確保
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16000
+
+# XIAO ESP32-C6 は USB Serial/JTAG 経由でログ出力 (UART チップ非搭載)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# XIAO ESP32-C6 は Flash 4MB。WiFi/ESP-NOW 込みのバイナリは既定の factory (1MB) に収まらないため
+# large パーティションテーブル (factory 1500K) を使う
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y

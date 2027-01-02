@@ -1,0 +1,86 @@
+# 秘密情報の検査の規則 (SECURITY.md T5)。gitleaks の標準の規則に、FarmVerse の書き方を足す。
+title = "FarmVerse"
+
+[extend]
+useDefault = true
+
+# cfg.toml やコードの `wifi_password = "..."` の形 (Wi-Fi のパスワードは 8 文字以上)。
+# 値にもう一方の引用符が入るので、引用符の種類ごとに分ける
+[[rules]]
+id = "farmverse-quoted-secret"
+description = "二重引用符で書いたパスワードやトークン"
+regex = '''(?i)[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)[a-z0-9_]*["']?(?:\s*:\s*&(?:'static\s+)?str)?\s*[:=]\s*"([^"\r\n]{8,})"'''
+secretGroup = 1
+
+[[rules]]
+id = "farmverse-single-quoted-secret"
+description = "単一引用符で書いたパスワードやトークン"
+regex = '''(?i)[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)[a-z0-9_]*["']?(?:\s*:\s*&(?:'static\s+)?str)?\s*[:=]\s*'([^'\r\n]{8,})''''
+secretGroup = 1
+
+# env ファイルの `GRAFANA_ADMIN_PASSWORD=...` の形
+[[rules]]
+id = "farmverse-env-secret"
+description = "env に直接書いたパスワードやトークン"
+regex = '''(?m)(?:^[ \t]*(?:#[ \t]*)?(?:-[ \t]+["']?)?(?:export[ \t]+|Environment="?)?|[ \t])[A-Z0-9_]*(?:PASSWORD|PASSWD|PASSPHRASE|TOKEN|SECRET|API_KEY|WEBHOOK_URL)[A-Z0-9_]*=([^\s"'#][^\s"']{7,})'''
+secretGroup = 1
+
+# compose などの YAML の `名前: 値` の形 (引用符なし)
+[[rules]]
+id = "farmverse-yaml-secret"
+description = "YAML に直接書いたパスワードやトークン"
+path = '''\.ya?ml$'''
+regex = '''(?im)^[ \t]*(?:-[ \t]+)?[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)[a-z0-9_]*[ \t]*:[ \t]+([^\s"'#|>&*][^\s"']{7,})'''
+secretGroup = 1
+
+# 機体の設定の `#[default("...")]` の次の行に、秘密の項目名がある形
+[[rules]]
+id = "farmverse-rust-default-secret"
+description = "Rust の設定の既定値に書いたパスワードやトークン"
+regex = '''(?i)#\[default\("([^"\r\n]{8,})"\)\]\s*(?://[^\n]*\n\s*)*(?:pub\s+)?[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)'''
+secretGroup = 1
+
+[[rules]]
+id = "farmverse-define-secret"
+description = "#define に書いたパスワードやトークン"
+regex = '''(?i)#define[ \t]+[a-z0-9_]*(?:password|passwd|passphrase|token|secret|api_?key|webhook_url)[a-z0-9_]*[ \t]+"([^"\r\n]{8,})"'''
+secretGroup = 1
+
+# 雛形のダミー値と、変数の参照は通す
+[[allowlists]]
+description = "ダミー値と変数の参照"
+regexTarget = "secret"
+regexes = [
+  '''^\*{3}.*\*{3}$''',
+  '''^<[^<>]*>$''',
+  # 許可は、値の全体が一致する形だけにする
+  '''^(?i:your_[a-z0-9_]+)$''',
+  # `$NAME` は、大文字だけか小文字だけの名前に限る。ただし gitleaks の標準の許可は、`$` のあとが英字と `_` だけの値を通す
+  '''^\$(?:\{[A-Za-z_][A-Za-z0-9_]*(?::?[-?])?\}|[A-Z_][A-Z0-9_]*|[a-z_][a-z0-9_]*)$''',
+  # `"$(関数名 "引数")"` は、引用符の手前までが拾われる
+  '''^\$\([a-z_][a-z0-9_]*(?: +[A-Za-z0-9_-]+)* +$''',
+  '''^\{\{?[^{}]*\}?\}$''',
+  # テストの固定のダミー値 (この形だけ)
+  '''^test[_-](?:token|password|secret|key)$''',
+  # 秘密のファイルの置き場所 (`SECRETS_FILE="/etc/farmverse/..."`)
+  '''^/etc/farmverse/[A-Za-z0-9._${}-]+$''',
+  # compose の、通知しない環境のダミーの送信先
+  '''^\$\{SLACK_WEBHOOK_URL:-https://hooks\.slack\.com/services/FARMVERSE/STG/disabled\}$''',
+  # Slack の雛形 (XXX/YYY/ZZZ の形)
+  '''^https://hooks\.slack\.com/services/[XYZxyz]+/[XYZxyz]+/[XYZxyz]+$''',
+]
+
+[[allowlists]]
+description = "公開しているファイルのチェックサム (過去の履歴)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^power/river_ble_mpy/host/fetch_ha_ef_ble\.py$''']
+regexTarget = "line"
+regexes = ['''KEYDATA_SHA256''']
+
+[[allowlists]]
+description = "検査のテストの、値を組み立てる前の形 (過去のコミット)"
+condition = "AND"
+paths = ['''^tools/secret-scan/test_scan\.py$''']
+regexTarget = "line"
+regexes = ['''=\{FAKE\}\\n''', '''INFLUX_TOKEN: \$\{INFLUX_TOKEN:\?\}''']

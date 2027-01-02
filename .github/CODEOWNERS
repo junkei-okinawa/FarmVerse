@@ -36,3 +36,18 @@ uv.lock                         @junkei-okinawa
 package.json                    @junkei-okinawa
 package-lock.json               @junkei-okinawa
 idf_component.yml               @junkei-okinawa
+
+# PR をレビューする道具 (develop にある版が動くので、変更は承認が必須)
+/tools/pr-review/           @junkei-okinawa
+
+# 秘密情報の検査 (緩めると漏れが通るので、変更は承認が必須)
+/tools/secret-scan/             @junkei-okinawa
+/.githooks/                     @junkei-okinawa
+.gitleaks.toml                  @junkei-okinawa
+.gitleaksignore                 @junkei-okinawa
+
+# 開発用の VM (ホストとの境界を決める定義)
+/tools/dev-vm/                  @junkei-okinawa
+
+# 必須チェックの判定 (緩めるとテストを通さずに入るので、変更は承認が必須)
+/tools/ci/                      @junkei-okinawa

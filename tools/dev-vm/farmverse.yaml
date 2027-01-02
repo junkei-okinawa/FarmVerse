@@ -1,0 +1,22 @@
+# 開発用の VM の定義 (Lima)。設計: issue #80、使い方: README.md
+# この VM は、ホストのファイルと SSH の鍵に届かないことが前提。mounts と ssh は変えない。
+minimumLimaVersion: 2.3.2
+vmType: vz
+arch: aarch64
+# ThinkPad と同じ Ubuntu 26.04。版と digest を固定する
+images:
+  - location: https://cloud-images.ubuntu.com/releases/resolute/release-20261212/ubuntu-26.04-server-cloudimg-arm64.img
+    arch: aarch64
+    digest: sha256:7fd0f52ad740e2ab1b174b3019eded655ed9334a5815098eb0e8c0056b9ee950
+cpus: 4
+memory: 8GiB
+disk: 60GiB
+# ホストのディレクトリを共有しない
+mounts: []
+containerd:
+  system: false
+  user: false
+ssh:
+  forwardAgent: false
+  loadDotSSHPubKeys: false
+propagateProxyEnv: false

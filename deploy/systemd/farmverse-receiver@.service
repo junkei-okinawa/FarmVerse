@@ -1,0 +1,26 @@
+# FarmVerse ESP-NOW 受信アプリ (server/sensor_data_reciver)。%i = prod / stg
+[Unit]
+Description=FarmVerse ESP-NOW receiver (%i)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fv-%i
+Group=fv-%i
+SupplementaryGroups=dialout
+EnvironmentFile=/etc/farmverse/%i.env
+WorkingDirectory=/opt/farmverse/%i/server/sensor_data_reciver
+ExecStart=/opt/farmverse/%i/server/sensor_data_reciver/.venv/bin/python app.py --streaming --port ${FV_SERIAL_PORT}
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/farmverse/%i
+
+[Install]
+WantedBy=multi-user.target

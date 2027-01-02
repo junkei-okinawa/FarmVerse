@@ -6,6 +6,8 @@ FarmVerseプロジェクトのGitHub Actions CI/CDパイプライン
 
 ## 📋 ワークフロー一覧
 
+必須チェックの `required` (`required.yml`、全 PR で起動) は、[tools/ci/README.md](../tools/ci/README.md) を参照。
+
 ### 1. Host Unit Tests (`unit_tests.yml`)
 
 **トリガー:**

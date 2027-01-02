@@ -27,7 +27,12 @@ sudo install -m 640 -o root -g grafana "${ENV_FILE}" "${FARMVERSE_ENV_DST}"
 
 echo "==> ${PROVISIONING_DST} に alerting 設定を配置"
 sudo mkdir -p "${PROVISIONING_DST}"
-sudo cp "${PROVISIONING_SRC}"/*.yaml "${PROVISIONING_DST}/"
+# 配るファイルを列挙する。ThinkPad 専用のルール (host-rules.yaml、backup-rules.yaml など) は、
+# Pi にデータソースや対象がなく、配ると誤った通知が出続ける
+PI_ALERTING_FILES=(contact-points.yaml notification-policies.yaml rules.yaml)
+for f in "${PI_ALERTING_FILES[@]}"; do
+  sudo cp "${PROVISIONING_SRC}/${f}" "${PROVISIONING_DST}/"
+done
 sudo chown root:grafana "${PROVISIONING_DST}"/*.yaml
 
 echo "==> grafana-server を再起動"
