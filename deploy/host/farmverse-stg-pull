@@ -14,7 +14,7 @@ REPO="${FETCH_HOME}/farmverse.git"
 STATE="/var/lib/farmverse-stg-pull"
 ENV_FILE="/etc/farmverse/stg-pull.env"
 FETCH_ALERT_AFTER=3600 # 取得の失敗がこの秒数続いたら通知する
-DEPLOY_TIMEOUT=480
+DEPLOY_TIMEOUT=360 # 5 分の間隔、取得、動作確認を足しても、15 分以内に通知する
 SETTLE=60 # デプロイのあと、サービスが落ちないかを見る秒数
 UNITS=(farmverse-receiver@stg.service farmverse-viewer@stg.service)
 # 変わっても自動では反映されないもの
@@ -110,17 +110,25 @@ elif [[ "$head" != "$seen" ]]; then
   [[ -z "$manual" ]] || note="
 手作業が必要です (自動では反映されません):
 ${manual}"
+  # 戻し先は、成功を確かめた版。seen は失敗した版や、手動デプロイの前の版のことがある
+  good="$(read_state good)"
+  if [[ -n "$good" ]]; then
+    back="M4 から deploy/deploy.sh stg ${good:0:10} (最後に自動デプロイが成功した版) で戻せます"
+  else
+    back="M4 から、直前に動いていた版を入れ直してください"
+  fi
   # 先に記録する。失敗しても、次の更新まで再試行しない
   write_state seen "$head"
   write_state deploying "$head"
   if git_fetch_user -C "$REPO" archive --format=tar "$head" \
        | timeout -k 30 "$DEPLOY_TIMEOUT" farmverse-deploy stg "staging ${head}" \
      && services_stay_up; then
+    write_state good "$head"
     rm -f "$STATE/deploying"
     notify "成功: ${head:0:10} をデプロイしました${note}"
   else
     rm -f "$STATE/deploying"
-    notify "失敗: ${head:0:10} のデプロイに失敗しました。stg は中途半端な状態かもしれません。M4 から deploy/deploy.sh stg ${seen:0:10} で戻せます (journalctl -u farmverse-stg-pull)${note}"
+    notify "失敗: ${head:0:10} のデプロイに失敗しました。stg は中途半端な状態かもしれません。${back} (journalctl -u farmverse-stg-pull)${note}"
     exit 1
   fi
 fi

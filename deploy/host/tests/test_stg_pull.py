@@ -124,6 +124,28 @@ def test_failure_is_reported_and_not_retried(host, broken):
     assert len(host.read("deploys").splitlines()) == 1
 
 
+def test_failure_points_to_last_successful_revision(host):
+    host.run()
+    good = host.commit("b.txt")
+    host.run()
+    (host.root / "deploy_fails").write_text("")
+    bad = host.commit("c.txt")
+    host.run()
+    host.commit("d.txt")
+    host.run()
+    assert host.read("slack").count(f"deploy.sh stg {good[:10]}") == 2
+    assert f"deploy.sh stg {bad[:10]}" not in host.read("slack")
+
+
+def test_first_failure_names_no_revision(host):
+    host.run()
+    (host.root / "deploy_fails").write_text("")
+    host.commit("b.txt")
+    host.run()
+    assert "直前に動いていた版" in host.read("slack")
+    assert "deploy.sh stg" not in host.read("slack")
+
+
 def test_restarting_service_is_a_failure(host):
     host.run()
     # 見るたびに NRestarts が増える

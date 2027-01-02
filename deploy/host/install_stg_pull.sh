@@ -38,8 +38,8 @@ if [[ ! -f "$ENV_FILE" ]]; then
 fi
 chown root:root "$ENV_FILE"
 chmod 600 "$ENV_FILE"
-if [[ -z "$(get_value "$ENV_FILE" SLACK_WEBHOOK_URL)" ]]; then
-  echo "通知先がないので、まだ有効にしていません。sudoedit ${ENV_FILE} で SLACK_WEBHOOK_URL を入れて、もう一度実行してください"
+if [[ ! "$(get_value "$ENV_FILE" SLACK_WEBHOOK_URL)" =~ ^https://hooks\.slack\.com/[A-Za-z0-9/_-]+$ ]]; then
+  echo "通知先がないか形が違うので、まだ有効にしていません。sudoedit ${ENV_FILE} で SLACK_WEBHOOK_URL を入れて、もう一度実行してください"
   exit 1
 fi
 systemctl enable --now farmverse-stg-pull.timer
