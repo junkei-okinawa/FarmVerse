@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the staging branch every 5 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

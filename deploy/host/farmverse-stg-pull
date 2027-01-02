@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# staging の更新を取りに行き、stg にデプロイする (/usr/local/sbin/farmverse-stg-pull)。
+# systemd のタイマーから root で実行する。このスクリプトは自動では更新されない (install_stg_pull.sh で入れる)。
+#   - git は fv-fetch だけが実行する。root は、fv-fetch のリポジトリを直接読まない
+#   - stg のコード (fv-stg) は、取得元のリポジトリと、ここの状態を書き換えられない
+#   - 比べる相手は「前回確かめた staging の版」。stg の REVISION ではない (手動デプロイを上書きしないため)
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+REPO_URL="https://github.com/junkei-okinawa/FarmVerse.git"
+FETCH_USER="fv-fetch"
+FETCH_HOME="/var/lib/fv-fetch"
+REPO="${FETCH_HOME}/farmverse.git"
+STATE="/var/lib/farmverse-stg-pull"
+ENV_FILE="/etc/farmverse/stg-pull.env"
+FETCH_ALERT_AFTER=3600 # 取得の失敗がこの秒数続いたら通知する
+DEPLOY_TIMEOUT=360 # 5 分の間隔、取得、動作確認を足しても、15 分以内に通知する
+SETTLE=60 # デプロイのあと、サービスが落ちないかを見る秒数
+UNITS=(farmverse-receiver@stg.service farmverse-viewer@stg.service)
+# 変わっても自動では反映されないもの
+MANUAL_PATHS=(deploy/compose.yaml deploy/telegraf server/grafana deploy/host deploy/systemd deploy/udev deploy/env ':(exclude)deploy/host/tests')
+
+# shellcheck source=lib.sh
+. "/usr/local/lib/farmverse/lib.sh"
+
+cd /
+mkdir -p "$STATE"
+
+git_fetch_user() {
+  runuser -u "$FETCH_USER" -- env -i HOME="$FETCH_HOME" PATH="$PATH" GIT_TERMINAL_PROMPT=0 git "$@"
+}
+
+read_state() { cat "$STATE/$1" 2>/dev/null || true; }
+write_state() { printf '%s\n' "$2" > "$STATE/$1.tmp" && mv "$STATE/$1.tmp" "$STATE/$1"; }
+
+# 通知は outbox にためてから送る。送れなければ、次の実行で送り直す
+notify() {
+  echo "$1"
+  printf '[stg 自動デプロイ] %s\n' "$1" >> "$STATE/outbox"
+  flush || true
+}
+
+flush() {
+  local url
+  [[ -s "$STATE/outbox" ]] || return 0
+  url="$(get_value "$ENV_FILE" SLACK_WEBHOOK_URL)"
+  [[ "$url" =~ ^https://hooks\.slack\.com/[A-Za-z0-9/_-]+$ ]] || { echo "${ENV_FILE} の SLACK_WEBHOOK_URL を確かめてください" >&2; return 1; }
+  # URL はコマンドの引数に載せない
+  jq -Rs '{text: .}' "$STATE/outbox" \
+    | curl -fsS -o /dev/null --max-time 20 -H 'Content-Type: application/json' --data-binary @- \
+        --config <(printf 'url = "%s"\n' "$url") \
+    || { echo "Slack に送れません。次の実行で送り直します" >&2; return 1; }
+  rm -f "$STATE/outbox"
+}
+
+fetch_staging() {
+  [[ -d "$REPO" ]] || git_fetch_user init --quiet --bare "$REPO" || return 1
+  timeout -k 10 120 runuser -u "$FETCH_USER" -- env -i HOME="$FETCH_HOME" PATH="$PATH" GIT_TERMINAL_PROMPT=0 \
+    git -C "$REPO" fetch --quiet --no-tags "$REPO_URL" +refs/heads/staging:refs/heads/staging
+}
+
+unit_state() { systemctl show -p ActiveState -p NRestarts "$@"; }
+
+# 起動に失敗して再起動を繰り返すサービスは、一瞬 active に見えるので、間をあけて 2 回見る
+services_stay_up() {
+  local unit before
+  before="$(unit_state "${UNITS[@]}")"
+  sleep "$SETTLE"
+  [[ "$(unit_state "${UNITS[@]}")" == "$before" ]] || return 1
+  for unit in "${UNITS[@]}"; do
+    systemctl is-active --quiet "$unit" || return 1
+  done
+}
+
+flush || true
+
+# 前の実行が、デプロイの途中で止まった (再起動、時間切れなど)
+interrupted="$(read_state deploying)"
+if [[ -n "$interrupted" ]]; then
+  rm -f "$STATE/deploying"
+  notify "失敗: ${interrupted:0:10} のデプロイが途中で止まりました。stg は中途半端な状態かもしれません。M4 から deploy/deploy.sh stg <版> で入れ直してください"
+fi
+
+if ! fetch_staging; then
+  now="$(date +%s)"
+  since="$(read_state fetch_failed_since)"
+  [[ -n "$since" ]] || { since="$now"; write_state fetch_failed_since "$since"; }
+  if ((now - since >= FETCH_ALERT_AFTER)) && [[ ! -f "$STATE/fetch_alerted" ]]; then
+    write_state fetch_alerted 1
+    notify "失敗: staging を 1 時間続けて取得できません (journalctl -u farmverse-stg-pull)"
+  fi
+  exit 1
+fi
+rm -f "$STATE/fetch_failed_since"
+if [[ -f "$STATE/fetch_alerted" ]]; then
+  rm -f "$STATE/fetch_alerted"
+  notify "復旧: staging を取得できるようになりました"
+fi
+
+head="$(git_fetch_user -C "$REPO" rev-parse --verify 'refs/heads/staging^{commit}')"
+seen="$(read_state seen)"
+
+if [[ -z "$seen" ]]; then
+  write_state seen "$head"
+  notify "監視を始めました。今の staging (${head:0:10}) はデプロイしていません。次の更新からデプロイします"
+elif [[ "$head" != "$seen" ]]; then
+  manual="$(git_fetch_user -C "$REPO" diff --name-only "$seen" "$head" -- "${MANUAL_PATHS[@]}")" \
+    || manual="(前の版との差を確かめられません)"
+  note=""
+  [[ -z "$manual" ]] || note="
+手作業が必要です (自動では反映されません):
+${manual}"
+  # 戻し先は、成功を確かめた版。seen は失敗した版や、手動デプロイの前の版のことがある
+  good="$(read_state good)"
+  if [[ -n "$good" ]]; then
+    back="M4 から deploy/deploy.sh stg ${good:0:10} (最後に自動デプロイが成功した版) で戻せます"
+  else
+    back="M4 から、直前に動いていた版を入れ直してください"
+  fi
+  # 先に記録する。失敗しても、次の更新まで再試行しない
+  write_state seen "$head"
+  write_state deploying "$head"
+  if git_fetch_user -C "$REPO" archive --format=tar "$head" \
+       | timeout -k 30 "$DEPLOY_TIMEOUT" farmverse-deploy stg "staging ${head}" \
+     && services_stay_up; then
+    write_state good "$head"
+    rm -f "$STATE/deploying"
+    notify "成功: ${head:0:10} をデプロイしました${note}"
+  else
+    rm -f "$STATE/deploying"
+    notify "失敗: ${head:0:10} のデプロイに失敗しました。stg は中途半端な状態かもしれません。${back} (journalctl -u farmverse-stg-pull)${note}"
+    exit 1
+  fi
+fi
+
+flush
