@@ -1,0 +1,17 @@
+# staging の更新を取りに行き、stg にデプロイする (deploy/host/farmverse-stg-pull)
+[Unit]
+Description=FarmVerse stg auto deploy
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/farmverse-stg-pull
+TimeoutStartSec=15min
+# 本番の受信を妨げないように、優先度を下げる
+Nice=10
+IOSchedulingClass=idle
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
